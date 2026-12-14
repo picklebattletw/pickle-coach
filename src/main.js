@@ -102,7 +102,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.input==='q'){ui.q=t.value;if(!e.isComposing)render()}
   if(t.id==='msgText'){msgDirty=true;syncLineLink()}
   if(t.id==='s_name')dupCheck();
-  if(['l_heads','l_price'].includes(t.id))feeInfo();
+  if(t.id==='l_price')feeInfo();
 });
 document.addEventListener('compositionend',e=>{if(e.target.dataset?.input==='q'){ui.q=e.target.value;render()}});
 document.addEventListener('change',e=>{
@@ -110,7 +110,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.input==='nref'){ui.nref=t.value;msgDirty=false;render()}
   if(t.id==='g_s'){document.getElementById('g_l').innerHTML=lessonOptsHtml(t.value,'');const pv=logsOf(t.value)[0];
     skillList().forEach(([k])=>{const r=document.getElementById('sk_'+k);if(r){r.value=pv?.skills?.[k]||2;document.getElementById('o_'+k).textContent=r.value}})}
-  if(['l_fee','l_heads','l_price','l_dur'].includes(t.id)||t.name==='sids')feeInfo();
+  if(['l_fee','l_price','l_dur'].includes(t.id)||t.name==='sids')feeInfo();
   if(t.id==='importFile'&&t.files[0]){importBackup(t.files[0]);t.value=''}
 });
 document.addEventListener('submit',e=>{

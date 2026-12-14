@@ -66,7 +66,7 @@ function mergeSheet(id){
 
 function lessonSheet(id,preset={}){
   const st=SET();
-  const l=id?byId('lessons',id):{date:preset.d||ui.day||today(),time:'19:00',duration:st.defaultDuration||60,feeKind:'normal',payHeads:0,feeTotal:0,deduct:true,status:'scheduled',studentIds:preset.sid?[preset.sid]:[],title:'',location:st.places[0]||st.defaultLocation||''};
+  const l=id?byId('lessons',id):{date:preset.d||ui.day||today(),time:'19:00',duration:st.defaultDuration||60,feeKind:'normal',feeTotal:0,deduct:true,status:'scheduled',studentIds:preset.sid?[preset.sid]:[],title:'',location:st.places[0]||st.defaultLocation||''};
   const locs=[...new Set([...st.places,...all('lessons').map(x=>x.location)].filter(Boolean))];
   const studs=all('students').filter(s=>(s.status||'active')==='active'||(l.studentIds||[]).includes(s.id)).sort(byName);
   openSheet(id?'課程內容':'排課',`
@@ -77,8 +77,7 @@ function lessonSheet(id,preset={}){
   <div class="f"><label for="l_loc">地點</label><input id="l_loc" name="location" list="locs" value="${esc(l.location)}" placeholder="球場名稱、場地號"><datalist id="locs">${locs.map(x=>`<option>${esc(x)}</option>`).join('')}</datalist>
   ${st.places.length?`<div class="chips places">${st.places.map(n=>`<button type="button" class="chip ${n===l.location?'on':''}" data-act="pick-place" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}</div>
   <div class="f"><span class="lb">學生</span>${studs.length?`<div class="picks">${studs.map(s=>`<label class="pick"><input type="checkbox" name="sids" value="${s.id}" ${(l.studentIds||[]).includes(s.id)?'checked':''}><span><i class="cdot" style="background:${sColor(s)}"></i>${esc(s.name)}</span></label>`).join('')}</div>`:'<p class="hint">還沒有學生，可以先排課、之後再加入。</p>'}<p class="hint" style="margin:4px 0 0">體驗課或還沒建檔的學員，可以不選學生，直接填下面的「收費人數」。</p></div>
-  <div class="grid3"><div class="f"><label for="l_fee">課程性質</label><select id="l_fee" name="feeKind">${Object.entries(PRICEKIND).map(([k,n])=>`<option value="${k}" ${feeKindOf(l)===k?'selected':''}>${n}</option>`).join('')}</select></div>
-  <div class="f"><label for="l_heads">收費人數</label><input id="l_heads" type="number" min="0" max="20" step="1" inputmode="numeric" name="payHeads" value="${esc(l.payHeads||'')}" placeholder="依人數"></div>
+  <div class="grid2"><div class="f"><label for="l_fee">課程性質</label><select id="l_fee" name="feeKind">${Object.entries(PRICEKIND).map(([k,n])=>`<option value="${k}" ${feeKindOf(l)===k?'selected':''}>${n}</option>`).join('')}</select></div>
   <div class="f"><label for="l_price">本堂總價</label><input id="l_price" type="number" min="0" step="10" inputmode="numeric" name="feeTotal" value="${esc(l.feeTotal||'')}" placeholder="依價目表"></div></div>
   <p class="hint" id="l_feeinfo"></p>
   ${!id?`<div class="f"><label for="l_rep">每週重複</label><select id="l_rep" name="repeat">${[1,2,4,6,8,10,12].map(n=>`<option value="${n}">${n===1?'不重複':`共 ${n} 週`}</option>`).join('')}</select></div>`:''}
@@ -94,7 +93,7 @@ function lessonSheet(id,preset={}){
   ${id?`<div class="actions" style="margin-top:8px"><button type="button" class="btn line" data-act="remind-lesson" data-id="${id}">傳上課提醒</button><button type="button" class="btn" data-act="ics" data-id="${id}">加入手機行事曆</button><button type="button" class="btn" data-act="dup-lesson" data-id="${id}">複製到其他日期</button></div>`:''}`,
   fd=>{
     const sids=fd.getAll('sids').map(String);
-    const o={...l,date:fv(fd,'date'),time:fv(fd,'time'),duration:Number(fv(fd,'duration')||60),title:fv(fd,'title'),location:fv(fd,'location'),studentIds:sids,feeKind:fv(fd,'feeKind')==='trial'?'trial':'normal',payHeads:Math.max(0,Math.round(Number(fv(fd,'payHeads')||0))),feeTotal:Math.max(0,Math.round(Number(fv(fd,'feeTotal')||0))),note:fv(fd,'note')};
+    const o={...l,date:fv(fd,'date'),time:fv(fd,'time'),duration:Number(fv(fd,'duration')||60),title:fv(fd,'title'),location:fv(fd,'location'),studentIds:sids,feeKind:fv(fd,'feeKind')==='trial'?'trial':'normal',feeTotal:Math.max(0,Math.round(Number(fv(fd,'feeTotal')||0))),note:fv(fd,'note')};
     if(!o.date||!o.time)return toast('請填寫日期和時間');
     const clash=all('lessons').find(x=>x.id!==id&&x.date===o.date&&x.status!=='cancelled'&&toMin(x.time)<toMin(o.time)+o.duration&&toMin(o.time)<toMin(x.time)+Number(x.duration||60));
     if(id){put('lessons',id,o);
@@ -110,19 +109,21 @@ function lessonSheet(id,preset={}){
 function feeInfo(){
   const f=document.getElementById('sf');if(!f)return;
   const kind=document.getElementById('l_fee')?.value==='trial'?'trial':'normal';
-  const manual=Math.round(Number(document.getElementById('l_heads')?.value||0));
-  const n=manual>0?manual:Math.max(1,f.querySelectorAll('input[name="sids"]:checked').length);
+  const sidList=[...f.querySelectorAll('input[name="sids"]:checked')].map(x=>x.value);
+  const n=Math.max(1,sidList.length);
   const own=Math.max(0,Math.round(Number(document.getElementById('l_price')?.value||0)));
-  const l={feeKind:kind,payHeads:n,feeTotal:own,duration:Number(document.getElementById('l_dur')?.value||60)};
+  const l={feeKind:kind,studentIds:sidList,feeTotal:own,duration:Number(document.getElementById('l_dur')?.value||60)};
   const box=document.getElementById('l_feeinfo');
   if(box){const bh=billHeads(l),tot=lessonFee(l);
-    box.textContent=`${PRICEKIND[kind]} ${headLabel(kind,bh)}：整堂 ${money(tot)}，平均每人 ${money(perHead(l))}。`
-      +(own>0?'這堂是自訂總價，不受價目表影響。':bh!==n?`（${PRICEKIND[kind]}價目表最少 ${PRICEHEADS[kind][0]} 人起算）`:'')
-      +(own>0?'':'價格可到「更多 › 設定 › 課程價目表」調整，或在上面直接填這堂的總價。');}
+    const per=n>1?`，平均每人 ${money(Math.round(tot/n))}`:'';
+    box.textContent=own>0
+      ? `本堂總價 ${money(tot)}${per}。這堂是自訂價格，不受價目表影響。`
+      : `${PRICEKIND[kind]} ${headLabel(kind,bh)}：整堂 ${money(tot)}${per}。`
+        +(bh!==n?`（${PRICEKIND[kind]}價目表最少 ${PRICEHEADS[kind][0]} 人起算，不對的話直接填上面的總價）`:'')
+        +'價格可到「更多 › 設定 › 課程價目表」調整，或在上面直接填這堂的總價。';}
   const solo=f.querySelector('.paid.solo .amt2');
   if(solo)solo.textContent=money(lessonFee(l));
   // 點名列的學費要跟著現在表單上的設定走，不是用存檔前的舊資料
-  const sidList=[...f.querySelectorAll('input[name="sids"]:checked')].map(x=>x.value);
   f.querySelectorAll('.att').forEach((row,i)=>{
     const amt=row.querySelector('.amt2');if(!amt)return;
     amt.textContent=money(studentFee(l,byId('students',sidList[i])));
@@ -255,8 +256,8 @@ function seedDemo(){
   L('t2',t,'20:00',{title:'初學團體班',duration:90,studentIds:['s1','s2']});
   L('u1',addDays(t,2),'10:00',{studentIds:['s1'],location:'青年公園匹克球場'});
   L('u2',addDays(ws,12),'20:00',{title:'初學團體班',duration:90,studentIds:['s1','s4']});
-  L('tr1',addDays(t,-4),'10:00',{title:'體驗課',feeKind:'trial',payHeads:6,duration:90,studentIds:[],status:'done',note:'社團揪團體驗，6 人'});
-  L('tr2',addDays(t,3),'10:00',{title:'體驗課',feeKind:'trial',payHeads:4,duration:90,studentIds:[],note:'範例・黃先生 揪 4 人'});
+  L('tr1',addDays(t,-4),'10:00',{title:'體驗課',feeKind:'trial',feeTotal:3000,duration:90,studentIds:[],note:'社團揪團體驗，6 人'});
+  L('tr2',addDays(t,3),'10:00',{title:'體驗課',feeKind:'trial',feeTotal:2000,duration:90,studentIds:[],note:'範例・黃先生 揪 4 人'});
   const G=(id,o)=>D.logs[id]={id,...mk(o)};
   G('l1',{studentId:'s1',date:addDays(t,-40),focus:'首次能力評估',note:'正手穩定，反手容易下網；站位太靠後，常停在無人區。',homework:'對牆反手推擋每天 50 下',skills:{serve:3,return:2,dink:2,drop:1,drive:3,volley:2,footwork:2,strategy:2}});
   G('l2',{studentId:'s1',date:addDays(t,-5),lessonId:'w11',focus:'第三拍吊球落點、上網時機',note:'吊球成功率從三成提升到六成，接發後能主動上網。反手 dink 還要放鬆手腕。',homework:'和球友練 dink 對打 10 分鐘，不急著攻擊',skills:{serve:3,return:3,dink:3,drop:3,drive:3,volley:3,footwork:3,strategy:3}});

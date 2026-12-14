@@ -29,8 +29,8 @@ function stLabel(l){
   return {off:'<span class="tag mute">已取消</span>',done:'<span class="tag good">已完成</span>'}[lessonState(l)]||'';
 }
 function lessonCard(l){
-  const n=headsOf(l),tk=feeKindOf(l);
-  const tp=tk==='trial'?`<span class="tag ball">體驗 ${n} 人</span>`:`<span class="tag">${n>4?n+' 人':headLabel('normal',n)}</span>`;
+  const n=(l.studentIds||[]).length,tk=feeKindOf(l);
+  const tp=tk==='trial'?'<span class="tag ball">體驗課</span>':n?`<span class="tag">${n>4?n+' 人':headLabel('normal',n)}</span>`:'';
   const col=(l.studentIds||[]).length===1?sColor(byId('students',l.studentIds[0])):'';
   return `<button class="lesson ${l.status||''}" data-act="edit-lesson" data-id="${l.id}">
     <div class="time" ${col&&l.status==='scheduled'?`style="border-color:${col}"`:''}><b>${esc(l.time)}</b><span>${endTime(l.time,l.duration)}</span></div>
@@ -188,7 +188,7 @@ function lessonNoteCard(s,l){
 }
 // 收支明細裡的「課程學費」一列
 function lessonRow(l){
-  return `<button class="tx" data-act="edit-lesson" data-id="${l.id}"><div class="main"><b>課程學費${l.title?` · ${esc(l.title)}`:''}</b><small>${dlabel(l.date)} ${esc(l.time||'')}${(l.studentIds||[]).length?' · '+esc(names(l)):` · ${headsOf(l)} 人`}</small></div><span class="amt in">+${money(lessonTuition(l))}</span></button>`;
+  return `<button class="tx" data-act="edit-lesson" data-id="${l.id}"><div class="main"><b>課程學費${l.title?` · ${esc(l.title)}`:''}</b><small>${dlabel(l.date)} ${esc(l.time||'')}${(l.studentIds||[]).length?' · '+esc(names(l)):''}</small></div><span class="amt in">+${money(lessonTuition(l))}</span></button>`;
 }
 function txRow(p){
   const [lab,dir]=payType(p.type);
@@ -262,12 +262,8 @@ function vStats(){
   const year=t.slice(0,4),byMonth={};all('lessons').filter(l=>l.date.startsWith(year)&&l.status!=='cancelled').forEach(l=>{const k=l.date.slice(0,7);byMonth[k]=(byMonth[k]||0)+1});
   const busiest=Object.entries(byMonth).sort((a,b)=>b[1]-a[1])[0];
   const lessonInc=tuitionRange(`${year}-01-01`,`${year}-12-31`);
-  // 上課人次：有學生的課算學生數；沒指定學生的課（例如體驗課）算收費人數
-  let heads=0;
-  all('lessons').filter(l=>l.date.startsWith(year)&&happened(l)).forEach(l=>{
-    heads+=(l.studentIds||[]).length||headsOf(l);
-  });
-  const perSession=heads?lessonInc/heads:0;
+  const doneLessons=all('lessons').filter(l=>l.date.startsWith(year)&&happened(l)).length;
+  const perSession=doneLessons?lessonInc/doneLessons:0;
   const tuitionYear=tuitionRange(`${year}-01-01`,`${year}-12-31`);
   const qmax=Math.max(1,...[0,1,2,3].map(q=>{const r=periodRange(`${year}-${pad(q*3+1)}`,'quarter');return sumRange(r.from,r.to).inc}));
   const rank={};all('lessons').filter(l=>l.date.startsWith(year)).forEach(l=>(l.studentIds||[]).forEach(sid=>{if(counted(l,sid))rank[sid]=(rank[sid]||0)+studentFee(l,byId('students',sid))}));
@@ -278,7 +274,7 @@ function vStats(){
   const stuSrc={};all('students').forEach(s=>{const k=s.source||'未填';stuSrc[k]=(stuSrc[k]||0)+1});
   const smax=Math.max(1,...Object.values(stuSrc));
   return `${subBack}<p class="eyebrow">分析</p><h1>${year} 年經營概況</h1>
-  <div class="stats four"><div class="stat"><span>今年上課</span><b>${all('lessons').filter(l=>l.date.startsWith(year)&&happened(l)).length} 堂</b><small>已上過的</small></div><div class="stat"><span>每人次均價</span><b>${perSession?money(perSession):'—'}</b><small>今年收入 ÷ 人次</small></div><div class="stat"><span>今年學費</span><b>${money(tuitionYear)}</b><small>課程自動加總</small></div><div class="stat"><span>最忙月份</span><b>${busiest?Number(busiest[0].slice(5))+' 月':'—'}</b><small>${busiest?busiest[1]+' 堂':'&nbsp;'}</small></div></div>
+  <div class="stats four"><div class="stat"><span>今年上課</span><b>${all('lessons').filter(l=>l.date.startsWith(year)&&happened(l)).length} 堂</b><small>已上過的</small></div><div class="stat"><span>每堂均價</span><b>${perSession?money(perSession):'—'}</b><small>今年學費 ÷ 堂數</small></div><div class="stat"><span>今年學費</span><b>${money(tuitionYear)}</b><small>課程自動加總</small></div><div class="stat"><span>最忙月份</span><b>${busiest?Number(busiest[0].slice(5))+' 月':'—'}</b><small>${busiest?busiest[1]+' 堂':'&nbsp;'}</small></div></div>
   <h2>近六個月收支</h2><div class="card">${svg}<div class="legend"><span><i style="background:var(--good)"></i>收入</span><span><i style="background:var(--bad)"></i>支出</span></div></div>
   <p class="hint">今年課程收入合計 ${money(lessonInc)}</p>
   <h2>各季收支</h2><div class="card" style="display:flex;flex-direction:column;gap:10px">${[0,1,2,3].map(q=>{const r=periodRange(`${year}-${pad(q*3+1)}`,'quarter'),v=sumRange(r.from,r.to);

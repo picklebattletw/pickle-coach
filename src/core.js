@@ -10,7 +10,7 @@ const CONFIG = {
   PRIVACY_URL: 'privacy.html',
   // 新增可登入的教練：Google 的「測試人員」名單（Google 沒有開放用程式管理，只能在這一頁操作）
   USERS_URL: 'https://console.cloud.google.com/auth/audience',
-  VERSION: '2.1.0'
+  VERSION: '2.2.0'
 };
 const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -107,8 +107,8 @@ function merge(a,b){
 /* ================== 計算 ================== */
 /* ---- 課程收費 ---- */
 const feeKindOf=l=>l&&l.feeKind==='trial'?'trial':'normal';
-// 收費人數：有自己填就用填的（體驗課常有還沒建檔的人），否則用這堂的學生人數
-const headsOf=l=>{const m=Math.round(Number((l&&l.payHeads)||0));return m>0?Math.min(m,99):Math.max(1,((l&&l.studentIds)||[]).length)};
+// 這堂的人數＝勾選的學生數（沒勾學生就當 1 人，金額直接看「本堂總價」）
+const headsOf=l=>Math.max(1,((l&&l.studentIds)||[]).length);
 // 計價用的人數：夾在該課程性質的級距內（體驗課最少以 4 人計）
 const billHeads=(l)=>{const hs=PRICEHEADS[feeKindOf(l)];return Math.min(Math.max(headsOf(l),hs[0]),hs[hs.length-1])};
 // 查價目表，回傳「整堂總價」
