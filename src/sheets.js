@@ -10,7 +10,7 @@ const fv=(fd,k)=>(fd.get(k)??'').toString().trim();
 const delBtn=(col,id)=>id?`<button type="button" class="btn danger" data-act="del" data-col="${col}" data-id="${id}">刪除</button>`:'';
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','zh-Hant');
 function studentOptions(sel,allowNone){return (allowNone?`<option value="">（不指定學生）</option>`:'')+all('students').filter(s=>(s.status||'active')!=='archived'||s.id===sel).sort(byName).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('')}
-const srcList=()=>`<datalist id="srcs">${[...new Set([...SOURCES,...all('students').map(s=>s.source),...all('leads').map(l=>l.source)].filter(Boolean))].map(x=>`<option>${esc(x)}</option>`).join('')}</datalist>`;
+const srcList=()=>`<datalist id="srcs">${[...new Set([...SOURCES,...all('students').map(s=>s.source)].filter(Boolean))].map(x=>`<option>${esc(x)}</option>`).join('')}</datalist>`;
 
 function studentSheet(id,preset={}){
   const s=id?byId('students',id):{status:'active',color:COLORS[all('students').length%COLORS.length],startDate:today(),...preset};
@@ -34,10 +34,8 @@ function studentSheet(id,preset={}){
   fd=>{const o={...s,name:fv(fd,'name'),phone:fv(fd,'phone'),lineId:fv(fd,'lineId'),level:fv(fd,'level'),source:fv(fd,'source'),goal:fv(fd,'goal'),
       tags:fv(fd,'tags').split(/[,，、]/).map(x=>x.trim().replace(/^#/,'')).filter(Boolean),color:fv(fd,'color')||COLORS[0],price:Number(fv(fd,'price'))||0,
       startDate:fv(fd,'startDate'),status:fv(fd,'status'),notes:fv(fd,'notes'),createdAt:s.createdAt||Date.now()};
-    delete o.leadId;
     if(!o.name)return toast('請填寫姓名');
     const nid=id||uid();put('students',nid,o);
-    if(preset.leadId&&byId('leads',preset.leadId))put('leads',preset.leadId,{...byId('leads',preset.leadId),status:'won',studentId:nid});
     closeSheet();toast(id?'已更新':'已新增學生');if(!id){ui.tab='stu';ui.sid=nid;ui.sub=null;render()}});
   dupCheck();
 }
@@ -190,24 +188,6 @@ function paymentSheet(id,preset={}){
     put('payments',id||uid(),o);closeSheet();toast('已記帳')});
 }
 
-function leadSheet(id){
-  const l=id?byId('leads',id):{status:'inquiry',date:today()};
-  openSheet(id?'潛在客群':'新增潛在客群',`
-  <div class="f"><label for="d_name">姓名 *</label><input id="d_name" name="name" required value="${esc(l.name)}"></div>
-  <div class="grid2"><div class="f"><label for="d_c">電話／LINE</label><input id="d_c" name="contact" value="${esc(l.contact)}"></div>
-  <div class="f"><label for="d_src">來源</label><input id="d_src" name="source" list="srcs" value="${esc(l.source)}">${srcList()}</div></div>
-  <div class="grid2"><div class="f"><label for="d_d">詢問日期</label><input id="d_d" type="date" name="date" value="${esc(l.date)}"></div>
-  <div class="f"><label for="d_s">狀態</label><select id="d_s" name="status">${Object.entries(LEADST).map(([k,[n]])=>`<option value="${k}" ${(l.status||'inquiry')===k?'selected':''}>${n}</option>`).join('')}</select></div></div>
-  <div class="grid2"><div class="f"><label for="d_td">體驗課日期</label><input id="d_td" type="date" name="trialDate" value="${esc(l.trialDate)}"></div>
-  <div class="f"><label for="d_tt">體驗課時間</label><input id="d_tt" type="time" name="trialTime" value="${esc(l.trialTime)}"></div></div>
-  <div class="f"><label for="d_n">備註</label><textarea id="d_n" name="note" placeholder="想學什麼、程度、方便的時段">${esc(l.note)}</textarea></div>
-  <div class="actions"><button class="btn pri grow">儲存</button>${delBtn('leads',id)}</div>
-  ${id?`<div class="actions" style="margin-top:8px">${l.studentId&&byId('students',l.studentId)?`<button type="button" class="btn" data-act="open-student" data-id="${l.studentId}">查看學生資料</button>`:`<button type="button" class="btn cta" data-act="convert-lead" data-id="${id}">成交，轉成學生</button>`}<button type="button" class="btn line" data-act="trial-msg" data-id="${id}">傳體驗課訊息</button></div>`:''}`,
-  fd=>{const o={...l,name:fv(fd,'name'),contact:fv(fd,'contact'),source:fv(fd,'source'),date:fv(fd,'date')||today(),status:fv(fd,'status'),trialDate:fv(fd,'trialDate'),trialTime:fv(fd,'trialTime'),note:fv(fd,'note'),createdAt:l.createdAt||Date.now()};
-    if(!o.name)return toast('請填寫姓名');if(o.trialDate&&o.status==='inquiry')o.status='trial';
-    put('leads',id||uid(),o);closeSheet();toast('已儲存')});
-}
-
 /* ================== 匯出 ================== */
 function download(filename,text,type){
   try{const blob=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -265,10 +245,5 @@ function seedDemo(){
   G('l4',{studentId:'s3',date:addDays(t,-50),focus:'把網球抽球改成控制型擊球',note:'力量足但太多平抽，廚房區耐心不夠。',homework:'三拍內不殺球，只 dink',skills:{serve:4,return:3,dink:2,drop:2,drive:5,volley:3,footwork:4,strategy:2}});
   G('l5',{studentId:'s3',date:addDays(t,-8),focus:'重置球與比賽節奏',note:'被壓制時能用 reset 回到廚房線，dink 對抗能撐 15 拍以上。',homework:'比賽中每局至少嘗試 3 次第三拍吊球',skills:{serve:4,return:4,dink:4,drop:3,drive:5,volley:4,footwork:4,strategy:3}});
   G('l6',{studentId:'s2',date:addDays(t,-7),lessonId:'g1',focus:'團體班：發球輪轉與記分',note:'今天比較累，後半節注意力下降，但記分已經能自己喊。',homework:'無，先休息'});
-  const Ld=(id,o)=>D.leads[id]={id,...mk(o)};
-  Ld('d1',{name:'範例・黃先生',source:'Instagram',contact:'LINE: huang88',status:'trial',date:addDays(t,-3),trialDate:addDays(t,3),trialTime:'10:00',note:'完全新手，想週末上課'});
-  Ld('d2',{name:'範例・李小姐',source:'朋友介紹',status:'inquiry',date:addDays(t,-1),note:'問團體班價格'});
-  Ld('d3',{name:'範例・林志豪',source:'體驗課',status:'won',date:addDays(t,-62),studentId:'s3'});
-  Ld('d4',{name:'範例・周先生',source:'Instagram',status:'lost',date:addDays(t,-30),note:'時間配合不上'});
   saveLocal();
 }

@@ -1,5 +1,5 @@
 /* ================== 畫面狀態 ================== */
-const ui={tab:'today',sub:null,sid:null,week:weekStart(today()),day:today(),calM:today().slice(0,7),month:today().slice(0,7),period:'month',q:'',sfilter:'active',tagf:'',ntype:'remind',nref:'',leadf:'open'};
+const ui={tab:'today',sub:null,sid:null,week:weekStart(today()),day:today(),calM:today().slice(0,7),month:today().slice(0,7),period:'month',q:'',sfilter:'active',tagf:'',ntype:'remind',nref:''};
 let msgDirty=false;
 
 function render(){
@@ -8,7 +8,7 @@ function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===ui.tab));
   const app=document.getElementById('app');if(!app)return;
   let v;
-  if(ui.tab==='more'){v={msg:vMsg,leads:vLeads,stats:vStats,settings:vSettings}[ui.sub]||vMore}
+  if(ui.tab==='more'){v={msg:vMsg,stats:vStats,settings:vSettings}[ui.sub]||vMore}
   else v={today:vToday,cal:vCal,stu:vStu,money:vMoney}[ui.tab];
   const keep=ui.tab==='more'&&ui.sub==='msg'&&msgDirty?document.getElementById('msgText')?.value:null;
   app.innerHTML=banners()+v();
@@ -221,42 +221,32 @@ function vMoney(){
 
 /* ---------- 更多 ---------- */
 function vMore(){
-  const leadsOpen=all('leads').filter(l=>['inquiry','trial'].includes(l.status||'inquiry')).length;
   return `<p class="eyebrow">更多</p><h1>工具</h1>
   <div class="menu">
   <button data-act="sub" data-k="msg"><b>LINE 訊息</b><small>課前提醒、課表、課後回饋、收款提醒</small></button>
-  <button data-act="sub" data-k="leads"><b>潛在客群${leadsOpen?` <span class="tag ball">${leadsOpen}</span>`:''}</b><small>詢問、體驗課、成交率</small></button>
   <button data-act="sub" data-k="stats"><b>分析</b><small>收入趨勢、學費排行、來源</small></button>
   <button data-act="sub" data-k="settings"><b>設定與備份</b><small>教練資料、課程價目表、帳號</small></button></div>
   <p class="hint" style="margin-top:20px">${esc(CONFIG.APP_NAME)} 版本 ${CONFIG.VERSION}</p>`;
 }
 const subBack='<button class="back" data-act="sub" data-k="">‹ 更多</button>';
 
-/* ---------- 潛在客群 ---------- */
-function vLeads(){
-  const ls=all('leads').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  const shown=ls.filter(l=>ui.leadf==='open'?['inquiry','trial'].includes(l.status||'inquiry'):ui.leadf==='all'?true:l.status===ui.leadf);
-  const won=ls.filter(l=>l.status==='won').length,closed=ls.filter(l=>['won','lost'].includes(l.status)).length;
-  return `${subBack}<p class="eyebrow">潛在客群</p><h1>${ls.filter(l=>['inquiry','trial'].includes(l.status||'inquiry')).length} 位跟進中</h1>
-  <p class="sub">記錄詢問和體驗課的人，成交後一鍵轉成學生。${closed?`目前成交率 ${Math.round(won/closed*100)}%（${won}/${closed}）`:''}</p>
-  <div class="filters">${[['open','跟進中'],['won','已成交'],['lost','未成交'],['all','全部']].map(([k,n])=>`<button class="chip ${ui.leadf===k?'on':''}" data-act="leadf" data-k="${k}">${n}</button>`).join('')}</div>
-  <div class="btns" style="margin-top:10px"><button class="btn pri" data-act="new-lead">＋ 新增潛在客群</button></div>
-  <div class="list" style="margin-top:12px">${shown.length?shown.map(l=>{const[n,c]=LEADST[l.status||'inquiry'];return `<button class="row" data-act="edit-lead" data-id="${l.id}"><div class="av">${initial(l.name)}</div><div class="main"><b>${esc(l.name)}</b><small>${esc(l.source||'未填來源')} · ${dlabel(l.date)}${l.trialDate?` · 體驗 ${dlabel(l.trialDate)}`:''}${l.note?' · '+esc(l.note):''}</small></div><span class="tag ${c}">${n}</span></button>`}).join(''):empty('這裡沒有資料','新增潛在客群','new-lead')}</div>`;
-}
 
 /* ---------- 分析 ---------- */
 function vStats(){
-  const t=today(),months=[...Array(6)].map((_,i)=>{const d=parse(t);d.setDate(1);d.setMonth(d.getMonth()-5+i);return d.getFullYear()+'-'+pad(d.getMonth()+1)});
+  const t=today(),yr=t.slice(0,4);
+  const months=[...Array(12)].map((_,i)=>`${yr}-${pad(i+1)}`);
   const sums=months.map(m=>monthSum(m));
   const maxV=Math.max(1000,...sums.map(s=>Math.max(s.inc,s.exp)));
-  const W=320,H=170,L=44,B=24,bw=(W-L-8)/6;
+  const W=360,H=180,L=42,B=24,bw=(W-L-6)/12;
   const nice=(()=>{const raw=maxV/4,p=10**Math.floor(Math.log10(raw)),s=[1,2,2.5,5,10].find(x=>x*p>=raw)*p;return s})();
   const top=nice*4,yv=v=>H-B-(v/top)*(H-B-10);
-  let svg=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="近六個月收支">`;
+  let svg=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${yr} 年每月收支">`;
   for(let i=0;i<=4;i++){const v=nice*i,y=yv(v);svg+=`<line x1="${L}" x2="${W-4}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${y}" font-size="10" text-anchor="end" dominant-baseline="middle" fill="var(--muted)">${v>=10000?(v/10000)+'萬':v.toLocaleString()}</text>`}
-  months.forEach((m,i)=>{const x=L+i*bw+bw*.18,w=bw*.3;const s=sums[i];
-    svg+=`<rect x="${x}" y="${yv(s.inc)}" width="${w}" height="${H-B-yv(s.inc)}" rx="2" fill="var(--good)"/><rect x="${x+w+2}" y="${yv(s.exp)}" width="${w}" height="${H-B-yv(s.exp)}" rx="2" fill="var(--bad)" opacity=".75"/>`;
-    svg+=`<text x="${L+i*bw+bw/2}" y="${H-8}" font-size="11" text-anchor="middle" fill="${m===t.slice(0,7)?'var(--ink)':'var(--muted)'}">${Number(m.slice(5))}月</text>`});
+  months.forEach((m,i)=>{const x=L+i*bw+bw*.14,w=bw*.34;const s=sums[i];
+    if(s.inc)svg+=`<rect x="${x}" y="${yv(s.inc)}" width="${w}" height="${H-B-yv(s.inc)}" rx="1.5" fill="var(--good)"/>`;
+    if(s.exp)svg+=`<rect x="${x+w+1.5}" y="${yv(s.exp)}" width="${w}" height="${H-B-yv(s.exp)}" rx="1.5" fill="var(--bad)" opacity=".75"/>`;
+    const now=m===t.slice(0,7);
+    svg+=`<text x="${L+i*bw+bw/2}" y="${H-8}" font-size="10" text-anchor="middle" font-weight="${now?700:400}" fill="${now?'var(--ink)':'var(--muted)'}">${i+1}</text>`});
   svg+='</svg>';
   const since=addDays(t,-90);
   const year=t.slice(0,4),byMonth={};all('lessons').filter(l=>l.date.startsWith(year)&&l.status!=='cancelled').forEach(l=>{const k=l.date.slice(0,7);byMonth[k]=(byMonth[k]||0)+1});
@@ -269,20 +259,18 @@ function vStats(){
   const rank={};all('lessons').filter(l=>l.date.startsWith(year)).forEach(l=>(l.studentIds||[]).forEach(sid=>{if(counted(l,sid))rank[sid]=(rank[sid]||0)+studentFee(l,byId('students',sid))}));
   const top5=Object.entries(rank).filter(([id])=>byId('students',id)).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const rmax=Math.max(1,...top5.map(x=>x[1]));
-  const src={};all('leads').forEach(l=>{const k=l.source||'未填';src[k]=src[k]||{n:0,w:0,c:0};src[k].n++;if(l.status==='won')src[k].w++;if(['won','lost'].includes(l.status))src[k].c++});
-  all('students').filter(s=>s.source&&!all('leads').some(l=>l.studentId===s.id)).forEach(s=>{const k=s.source;src[k]=src[k]||{n:0,w:0,c:0}});
   const stuSrc={};all('students').forEach(s=>{const k=s.source||'未填';stuSrc[k]=(stuSrc[k]||0)+1});
   const smax=Math.max(1,...Object.values(stuSrc));
   return `${subBack}<p class="eyebrow">分析</p><h1>${year} 年經營概況</h1>
   <div class="stats four"><div class="stat"><span>今年上課</span><b>${all('lessons').filter(l=>l.date.startsWith(year)&&happened(l)).length} 堂</b><small>已上過的</small></div><div class="stat"><span>每堂均價</span><b>${perSession?money(perSession):'—'}</b><small>今年學費 ÷ 堂數</small></div><div class="stat"><span>今年學費</span><b>${money(tuitionYear)}</b><small>課程自動加總</small></div><div class="stat"><span>最忙月份</span><b>${busiest?Number(busiest[0].slice(5))+' 月':'—'}</b><small>${busiest?busiest[1]+' 堂':'&nbsp;'}</small></div></div>
-  <h2>近六個月收支</h2><div class="card">${svg}<div class="legend"><span><i style="background:var(--good)"></i>收入</span><span><i style="background:var(--bad)"></i>支出</span></div></div>
+  <h2>${yr} 年每月收支</h2><div class="card">${svg}<div class="legend"><span><i style="background:var(--good)"></i>收入</span><span><i style="background:var(--bad)"></i>支出</span></div></div>
   <p class="hint">今年課程收入合計 ${money(lessonInc)}</p>
   <h2>各季收支</h2><div class="card" style="display:flex;flex-direction:column;gap:10px">${[0,1,2,3].map(q=>{const r=periodRange(`${year}-${pad(q*3+1)}`,'quarter'),v=sumRange(r.from,r.to);
     return `<div class="cat"><span>第 ${q+1} 季<br><small style="color:var(--muted)">${q*3+1}–${q*3+3} 月</small></span><div class="track"><div class="fill" style="width:${Math.min(100,v.inc/Math.max(1,qmax)*100)}%;background:var(--good)"></div></div><span class="num" style="font-weight:600;white-space:nowrap">${money(v.inc-v.exp)}</span></div>`}).join('')}</div>
   <p class="hint">長條是收入，右邊數字是淨額（收入 − 支出）。</p>
   <h2>學生學費排行 <span class="tag mute">${year} 年</span></h2>${top5.length?`<div class="card" style="display:flex;flex-direction:column;gap:8px">${top5.map(([id,v],i)=>`<div class="cat"><span>${i+1}. ${esc(sname(id))}</span><div class="track"><div class="fill" style="width:${v/rmax*100}%;background:var(--court)"></div></div><span class="num" style="font-weight:600">${money(v)}</span></div>`).join('')}</div>`:'<div class="empty">還沒有上課紀錄</div>'}
   <h2>學生來源</h2>${all('students').length?`<div class="card" style="display:flex;flex-direction:column;gap:8px">${Object.entries(stuSrc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="cat"><span>${esc(k)}</span><div class="track"><div class="fill" style="width:${v/smax*100}%;background:var(--ball)"></div></div><span class="num" style="font-weight:600">${v} 位</span></div>`).join('')}</div>`:'<div class="empty">還沒有學生</div>'}
-  <h2>各來源成交率</h2>${Object.values(src).some(x=>x.n)?`<div class="list">${Object.entries(src).filter(([,x])=>x.n).sort((a,b)=>b[1].n-a[1].n).map(([k,x])=>`<div class="row" style="cursor:default"><div class="main"><b>${esc(k)}</b><small>${x.n} 位潛在客群，成交 ${x.w} 位</small></div><div class="right"><b>${x.c?Math.round(x.w/x.c*100)+'%':'—'}</b><small>成交率</small></div></div>`).join('')}</div>`:'<div class="empty">到「潛在客群」記錄詢問和體驗課的人，這裡就會算出各來源的成交率</div>'}`;
+  `;
 }
 
 /* ---------- 設定 ---------- */
@@ -356,8 +344,8 @@ function buildMsg(){
     let txt=`【學習報告】${s.name}\n${s.goal?`目標：${s.goal}\n`:''}累計上課：${doneCount(s.id)} 堂｜學習紀錄：${ls.length} 筆\n`;
     if(g){txt+=`\n技術評估（${dlabel(g.date)}）\n`+skillList().map(([k,n])=>{const v=Number(g.skills?.[k]||0),b=f?Number(f.skills?.[k]||0):null;return `${n}　${stars(v)}${b!==null&&v>b?`  ↑${v-b}`:''}`}).join('\n');if(g.homework)txt+=`\n\n下一階段練習：${g.homework}`}
     return (txt+`\n\n${sign}`).trim()}
-  if(t==='trial'){const l=byId('leads',ref);if(!l)return '';const st=SET(),tp=Math.round(totalPriceFor('trial',PRICEHEADS.trial[0])/PRICEHEADS.trial[0]);
-    return `${l.name} 您好！歡迎來體驗匹克球 🏓\n\n📅 ${l.trialDate?dlabel(l.trialDate):'（時間確認中）'}${l.trialTime?' '+l.trialTime:''}\n📍 ${st.defaultLocation||'（地點另行通知）'}\n${tp>0?`💰 體驗課 ${money(tp)}／人（多人同行另有優惠）\n`:''}\n請穿運動鞋、帶水，球拍現場可借用。\n有任何問題都可以直接回覆這則訊息！\n${sign}`.trim()}
+  if(t==='trial'){const st=SET(),tp=Math.round(totalPriceFor('trial',PRICEHEADS.trial[0])/PRICEHEADS.trial[0]);
+    return `您好！歡迎來體驗匹克球 🏓\n\n📅 （請填日期時間）\n📍 ${st.defaultLocation||'（地點另行通知）'}\n${tp>0?`💰 體驗課 ${money(tp)}／人（多人同行另有優惠）\n`:''}\n請穿運動鞋、帶水，球拍現場可借用。\n有任何問題都可以直接回覆這則訊息！\n${sign}`.trim()}
   if(t==='custom')return `【${B} 公告】\n\n\n${sign}`;
   return '';
 }
@@ -374,8 +362,7 @@ function vMsg(){
     if(!byId('students',ui.nref))ui.nref=ss[0]?.id||'';
     pick=(ui.ntype==='owe'?`<p class="hint" style="margin:0 0 8px">統計的期間跟著「收支」頁目前選的 ${esc(R.title)} 走。</p>`:'')
       +(sel('選擇學生',ss.map(s=>[s.id,`${s.name}${ui.ntype==='owe'?`（${esc(R.title)} ${money(tuitionOfRange(s.id,R.from,R.to))}）`:''}`]))||'<div class="empty">還沒有學生</div>')}
-  if(ui.ntype==='trial'){const ls=all('leads').filter(l=>['inquiry','trial'].includes(l.status||'inquiry'));
-    if(!byId('leads',ui.nref))ui.nref=ls[0]?.id||'';pick=sel('選擇潛在客群',ls.map(l=>[l.id,`${l.name}${l.trialDate?'｜'+dlabel(l.trialDate):''}`]))||'<div class="empty">沒有跟進中的潛在客群</div>'}
+  if(ui.ntype==='trial')pick='<p class="hint" style="margin:0 0 8px">這是範本，送出前請在下面把對方稱呼、日期時間直接改掉。</p>';
   if(ui.ntype==='week')pick=`<div class="weekbar"><button class="btn sm" data-act="week" data-n="-7">‹ 上週</button><div class="t num">${dlabel(ui.week)} – ${dlabel(addDays(ui.week,6))}</div><button class="btn sm" data-act="week" data-n="7">下週 ›</button></div>`;
   return `${subBack}<p class="eyebrow">LINE 訊息</p><h1>訊息產生器</h1><p class="sub">系統自動帶入學生、時間和學習內容。可以先修改文字，再傳到 LINE 個人或群組。</p>
   <div class="filters" style="margin-top:6px">${types.map(([k,n])=>`<button class="chip ${ui.ntype===k?'on':''}" data-act="ntype" data-k="${k}">${n}</button>`).join('')}</div>

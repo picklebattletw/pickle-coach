@@ -10,7 +10,7 @@ const CONFIG = {
   PRIVACY_URL: 'privacy.html',
   // 新增可登入的教練：Google 的「測試人員」名單（Google 沒有開放用程式管理，只能在這一頁操作）
   USERS_URL: 'https://console.cloud.google.com/auth/audience',
-  VERSION: '2.2.1'
+  VERSION: '2.3.0'
 };
 const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -33,7 +33,6 @@ const headLabel=(k,h)=>k==='trial'?`${h} 人`:`1對${h}`;
 const DEFAULT_PRICES={normal:{1:1000,2:1400,3:1800,4:2000},trial:{4:2000,5:2500,6:3000,7:3500,8:4000}};
 const METHODS=['現金','轉帳','LINE Pay','街口支付','其他'];
 const SOURCES=['朋友介紹','Instagram','Facebook','LINE 社群','體驗課','球場現場','其他'];
-const LEADST={inquiry:['詢問中','mute'],trial:['已約體驗','ball'],won:['已成交','good'],lost:['未成交','bad']};
 const COLORS=['#1E5D78','#2E7D55','#B86E12','#B23A3A','#6B4FA0','#0F8A8A','#A0527A','#5A6B70'];
 const COLS=['students','lessons','payments','logs','leads'];
 const DEFAULT_SETTINGS={coachName:'',brand:'',defaultLocation:'',places:null,defaultDuration:60,inactiveDays:21,singlePrice:1000,prices:null,skills:null,updatedAt:0};
@@ -177,7 +176,6 @@ function mergeStudents(from,to){
     put('lessons',l.id,{...l,studentIds:next,attendance:att});});
   all('logs').filter(g=>g.studentId===from).forEach(g=>put('logs',g.id,{...g,studentId:to}));
   all('payments').filter(p=>p.studentId===from).forEach(p=>put('payments',p.id,{...p,studentId:to}));
-  all('leads').filter(x=>x.studentId===from).forEach(x=>put('leads',x.id,{...x,studentId:to}));
   // 對方沒填的欄位，用這一筆的資料補上
   const fill={};
   ['phone','lineId','level','source','goal','notes'].forEach(k=>{if(!t[k]&&f[k])fill[k]=f[k]});

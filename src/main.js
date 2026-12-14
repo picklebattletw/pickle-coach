@@ -57,7 +57,6 @@ document.addEventListener('click',async e=>{
     case 'back':ui.sid=null;render();break;
     case 'sfilter':ui.sfilter=ds.k;render();break;
     case 'tagf':ui.tagf=ui.tagf===ds.k?'':ds.k;render();break;
-    case 'leadf':ui.leadf=ds.k;render();break;
     case 'new-lesson':lessonSheet(null,{d:ds.d,sid:ds.sid});break;
     case 'edit-lesson':lessonSheet(ds.id);break;
     case 'dup-lesson':{const f=document.getElementById('sf');if(f&&sheetSubmit)sheetSubmit(new FormData(f));dupSheet(ds.id);break}
@@ -66,10 +65,6 @@ document.addEventListener('click',async e=>{
     case 'edit-log':logSheet(ds.id);break;
     case 'new-payment':paymentSheet(null,{sid:ds.sid,type:ds.type});break;
     case 'edit-payment':paymentSheet(ds.id);break;
-    case 'new-lead':leadSheet();break;
-    case 'edit-lead':leadSheet(ds.id);break;
-    case 'convert-lead':{const l=byId('leads',ds.id);if(l){closeSheet();studentSheet(null,{name:l.name,source:l.source,phone:/^[\d\-+ ]+$/.test(l.contact||'')?l.contact:'',lineId:/line/i.test(l.contact||'')?l.contact.replace(/^line[:：\s]*/i,''):'',notes:l.note||'',leadId:l.id})}break}
-    case 'trial-msg':toMsg('trial',ds.id);break;
     case 'pick-day':ui.day=ds.d;ui.week=weekStart(ds.d);ui.calM=ds.d.slice(0,7);render();break;
     case 'cal-month':ui.calM=ds.m;render();break;
     case 'cal-today':ui.calM=today().slice(0,7);ui.day=today();ui.week=weekStart(today());render();break;
@@ -125,7 +120,6 @@ document.addEventListener('submit',e=>{
 document.getElementById('fab').addEventListener('click',()=>{
   if(ui.tab==='stu')return ui.sid?logSheet(null,{sid:ui.sid}):studentSheet();
   if(ui.tab==='money')return paymentSheet();
-  if(ui.tab==='more'&&ui.sub==='leads')return leadSheet();
   lessonSheet(null,{d:ui.tab==='cal'?ui.day:undefined});
 });
 document.getElementById('sync').addEventListener('click',()=>{if(session?.mode==='google')sync({interactive:'silent'});else if(session?.mode==='demo')showGate()});
