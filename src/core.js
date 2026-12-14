@@ -10,7 +10,7 @@ const CONFIG = {
   PRIVACY_URL: 'privacy.html',
   // 新增可登入的教練：Google 的「測試人員」名單（Google 沒有開放用程式管理，只能在這一頁操作）
   USERS_URL: 'https://console.cloud.google.com/auth/audience',
-  VERSION: '2.0.0'
+  VERSION: '2.1.0'
 };
 const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -158,6 +158,34 @@ function nextLesson(sid){return lessonsOf(sid).filter(l=>l.date>=today()&&l.stat
 const lessonsOn=d=>all('lessons').filter(l=>l.date===d).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
 const logsOf=sid=>all('logs').filter(l=>l.studentId===sid).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
 const sname=id=>byId('students',id)?.name||'（已刪除）';
+// 同名的學生（用來提醒重複輸入）
+// 有哪些名字重複了
+function dupNames(){const m={};all('students').forEach(s=>{const k=(s.name||'').trim().toLowerCase();if(k)(m[k]=m[k]||[]).push(s.name)});
+  return Object.values(m).filter(v=>v.length>1).map(v=>v[0])}
+const sameName=(name,exceptId)=>{const v=String(name||'').trim().toLowerCase();
+  return v?all('students').filter(s=>s.id!==exceptId&&(s.name||'').trim().toLowerCase()===v):[]};
+// 把 from 這位學生的所有資料併到 to，然後刪掉 from
+function mergeStudents(from,to){
+  const f=byId('students',from),t=byId('students',to);
+  if(!f||!t||from===to)return false;
+  all('lessons').forEach(l=>{const ids=l.studentIds||[];if(!ids.includes(from))return;
+    const next=[...new Set(ids.map(x=>x===from?to:x))];
+    const att={...(l.attendance||{})};
+    if(att[from]!==undefined){if(att[to]===undefined)att[to]=att[from];delete att[from]}
+    put('lessons',l.id,{...l,studentIds:next,attendance:att});});
+  all('logs').filter(g=>g.studentId===from).forEach(g=>put('logs',g.id,{...g,studentId:to}));
+  all('payments').filter(p=>p.studentId===from).forEach(p=>put('payments',p.id,{...p,studentId:to}));
+  all('leads').filter(x=>x.studentId===from).forEach(x=>put('leads',x.id,{...x,studentId:to}));
+  // 對方沒填的欄位，用這一筆的資料補上
+  const fill={};
+  ['phone','lineId','level','source','goal','notes'].forEach(k=>{if(!t[k]&&f[k])fill[k]=f[k]});
+  if(!(t.tags||[]).length&&(f.tags||[]).length)fill.tags=f.tags;
+  if(!Number(t.price)&&Number(f.price))fill.price=f.price;
+  if(f.startDate&&(!t.startDate||f.startDate<t.startDate))fill.startDate=f.startDate;
+  if(Object.keys(fill).length)put('students',to,{...byId('students',to),...fill});
+  del('students',from);
+  return true;
+}
 const names=l=>(l.studentIds||[]).map(sname).join('、')||'尚未指定學生';
 const activeStudents=()=>all('students').filter(s=>(s.status||'active')==='active');
 /* ---- 統計期間：月／季／年 ---- */

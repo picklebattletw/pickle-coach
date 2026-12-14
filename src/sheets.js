@@ -16,7 +16,7 @@ function studentSheet(id,preset={}){
   const s=id?byId('students',id):{status:'active',color:COLORS[all('students').length%COLORS.length],startDate:today(),...preset};
   const tags=[...new Set(all('students').flatMap(x=>x.tags||[]))];
   openSheet(id?'編輯學生':'新增學生',`
-  <div class="f"><label for="s_name">姓名 *</label><input id="s_name" name="name" required value="${esc(s.name)}"></div>
+  <div class="f"><label for="s_name">姓名 *</label><input id="s_name" name="name" required value="${esc(s.name)}"><p class="hint dup" id="s_dup" data-self="${esc(id||'')}"></p></div>
   <div class="grid2"><div class="f"><label for="s_phone">電話</label><input id="s_phone" name="phone" inputmode="tel" value="${esc(s.phone)}"></div>
   <div class="f"><label for="s_line">LINE ID</label><input id="s_line" name="lineId" value="${esc(s.lineId)}"></div></div>
   <div class="grid2"><div class="f"><label for="s_level">程度</label><input id="s_level" name="level" list="levels" placeholder="例：2.5 / 初學" value="${esc(s.level)}"><datalist id="levels"><option>初學</option><option>2.0</option><option>2.5</option><option>3.0</option><option>3.5</option><option>4.0</option><option>4.5+</option></datalist></div>
@@ -29,7 +29,8 @@ function studentSheet(id,preset={}){
   <div class="grid2"><div class="f"><label for="s_start">開始上課日</label><input id="s_start" type="date" name="startDate" value="${esc(s.startDate)}"></div>
   <div class="f"><label for="s_st">狀態</label><select id="s_st" name="status"><option value="active" ${(s.status||'active')==='active'?'selected':''}>上課中</option><option value="paused" ${s.status==='paused'?'selected':''}>暫停</option><option value="archived" ${s.status==='archived'?'selected':''}>封存（不再上課）</option></select></div></div>
   <div class="f"><label for="s_notes">備註（慣用手、傷病、習慣等）</label><textarea id="s_notes" name="notes">${esc(s.notes)}</textarea></div>
-  <div class="actions"><button class="btn pri grow">儲存</button>${delBtn('students',id)}</div>`,
+  <div class="actions"><button class="btn pri grow">儲存</button>${delBtn('students',id)}</div>
+  ${id&&all('students').length>1?`<div class="actions" style="margin-top:8px"><button type="button" class="btn" data-act="merge-student" data-id="${id}">合併到其他學生</button></div>`:''}`,
   fd=>{const o={...s,name:fv(fd,'name'),phone:fv(fd,'phone'),lineId:fv(fd,'lineId'),level:fv(fd,'level'),source:fv(fd,'source'),goal:fv(fd,'goal'),
       tags:fv(fd,'tags').split(/[,，、]/).map(x=>x.trim().replace(/^#/,'')).filter(Boolean),color:fv(fd,'color')||COLORS[0],price:Number(fv(fd,'price'))||0,
       startDate:fv(fd,'startDate'),status:fv(fd,'status'),notes:fv(fd,'notes'),createdAt:s.createdAt||Date.now()};
@@ -38,6 +39,29 @@ function studentSheet(id,preset={}){
     const nid=id||uid();put('students',nid,o);
     if(preset.leadId&&byId('leads',preset.leadId))put('leads',preset.leadId,{...byId('leads',preset.leadId),status:'won',studentId:nid});
     closeSheet();toast(id?'已更新':'已新增學生');if(!id){ui.tab='stu';ui.sid=nid;ui.sub=null;render()}});
+  dupCheck();
+}
+// 姓名重複時提醒（不擋，只提示）
+function dupCheck(){
+  const i=document.getElementById('s_name'),box=document.getElementById('s_dup');if(!i||!box)return;
+  const hit=sameName(i.value,box.dataset.self||'')[0];
+  box.innerHTML=hit?`⚠️ 已經有一位「${esc(hit.name)}」（已上課 ${doneCount(hit.id)} 堂、排了 ${lessonsOf(hit.id).length} 堂課）。如果是同一人請不要重複新增；已經重複的話，可以在舊的那筆用「合併到其他學生」。`:'';
+}
+// 把這位學生併到另一位
+function mergeSheet(id){
+  const s=byId('students',id);if(!s)return;
+  const others=all('students').filter(x=>x.id!==id).sort(byName);
+  if(!others.length)return toast('沒有其他學生可以合併');
+  const same=sameName(s.name,id);
+  openSheet('合併學生',`
+  <p class="hint" style="margin:0">把「${esc(s.name)}」的課程、筆記與收支紀錄全部移到另一位學生名下，然後刪掉「${esc(s.name)}」這一筆。</p>
+  <div class="f"><label for="mg_to">要併到哪一位</label><select id="mg_to" name="to">${others.map(x=>`<option value="${x.id}" ${same[0]&&same[0].id===x.id?'selected':''}>${esc(x.name)}（已上課 ${doneCount(x.id)} 堂）</option>`).join('')}</select></div>
+  <p class="hint">「${esc(s.name)}」目前有 ${lessonsOf(id).length} 堂課、${logsOf(id).length} 筆筆記，都會跟著搬過去。對方沒填的欄位（電話、LINE、程度等）會用這一筆補上。<b>合併後無法復原</b>，不放心的話先到「設定 › 下載備份檔」存一份。</p>
+  <div class="actions"><button class="btn danger grow">確認合併</button></div>`,
+  fd=>{const to=fv(fd,'to');
+    if(!mergeStudents(id,to))return toast('合併失敗，請再試一次');
+    closeSheet();ui.tab='stu';ui.sid=to;ui.sub=null;toast('已合併');render();
+  });
 }
 
 function lessonSheet(id,preset={}){

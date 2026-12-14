@@ -52,6 +52,7 @@ document.addEventListener('click',async e=>{
     case 'settings':ui.tab='more';ui.sub='settings';render();scrollTo(0,0);break;
     case 'new-student':studentSheet();break;
     case 'edit-student':studentSheet(ds.id);break;
+    case 'merge-student':mergeSheet(ds.id);break;
     case 'open-student':closeSheet();ui.tab='stu';ui.sub=null;ui.sid=ds.id;render();scrollTo(0,0);break;
     case 'back':ui.sid=null;render();break;
     case 'sfilter':ui.sfilter=ds.k;render();break;
@@ -100,6 +101,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.out){const o=document.getElementById(t.dataset.out);if(o)o.textContent=t.value}
   if(t.dataset.input==='q'){ui.q=t.value;if(!e.isComposing)render()}
   if(t.id==='msgText'){msgDirty=true;syncLineLink()}
+  if(t.id==='s_name')dupCheck();
   if(['l_heads','l_price'].includes(t.id))feeInfo();
 });
 document.addEventListener('compositionend',e=>{if(e.target.dataset?.input==='q'){ui.q=e.target.value;render()}});

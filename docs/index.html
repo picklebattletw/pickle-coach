@@ -107,6 +107,7 @@ h2 .more{margin-left:auto}
 .places{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .places .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;font-family:inherit}
 .places .chip.on{background:var(--court);border-color:var(--court);color:var(--on-court)}
+.hint.dup:not(:empty){color:var(--bad);margin:4px 0 0;font-weight:600}
 .steps{margin:10px 0 0;padding-left:22px;color:var(--muted);font-size:14px;line-height:1.95}
 .steps b{color:var(--ink)}
 .pseg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -293,7 +294,7 @@ const CONFIG = {
   PRIVACY_URL: 'privacy.html',
   // 新增可登入的教練：Google 的「測試人員」名單（Google 沒有開放用程式管理，只能在這一頁操作）
   USERS_URL: 'https://console.cloud.google.com/auth/audience',
-  VERSION: '2.0.0'
+  VERSION: '2.1.0'
 };
 const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -441,6 +442,34 @@ function nextLesson(sid){return lessonsOf(sid).filter(l=>l.date>=today()&&l.stat
 const lessonsOn=d=>all('lessons').filter(l=>l.date===d).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
 const logsOf=sid=>all('logs').filter(l=>l.studentId===sid).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
 const sname=id=>byId('students',id)?.name||'（已刪除）';
+// 同名的學生（用來提醒重複輸入）
+// 有哪些名字重複了
+function dupNames(){const m={};all('students').forEach(s=>{const k=(s.name||'').trim().toLowerCase();if(k)(m[k]=m[k]||[]).push(s.name)});
+  return Object.values(m).filter(v=>v.length>1).map(v=>v[0])}
+const sameName=(name,exceptId)=>{const v=String(name||'').trim().toLowerCase();
+  return v?all('students').filter(s=>s.id!==exceptId&&(s.name||'').trim().toLowerCase()===v):[]};
+// 把 from 這位學生的所有資料併到 to，然後刪掉 from
+function mergeStudents(from,to){
+  const f=byId('students',from),t=byId('students',to);
+  if(!f||!t||from===to)return false;
+  all('lessons').forEach(l=>{const ids=l.studentIds||[];if(!ids.includes(from))return;
+    const next=[...new Set(ids.map(x=>x===from?to:x))];
+    const att={...(l.attendance||{})};
+    if(att[from]!==undefined){if(att[to]===undefined)att[to]=att[from];delete att[from]}
+    put('lessons',l.id,{...l,studentIds:next,attendance:att});});
+  all('logs').filter(g=>g.studentId===from).forEach(g=>put('logs',g.id,{...g,studentId:to}));
+  all('payments').filter(p=>p.studentId===from).forEach(p=>put('payments',p.id,{...p,studentId:to}));
+  all('leads').filter(x=>x.studentId===from).forEach(x=>put('leads',x.id,{...x,studentId:to}));
+  // 對方沒填的欄位，用這一筆的資料補上
+  const fill={};
+  ['phone','lineId','level','source','goal','notes'].forEach(k=>{if(!t[k]&&f[k])fill[k]=f[k]});
+  if(!(t.tags||[]).length&&(f.tags||[]).length)fill.tags=f.tags;
+  if(!Number(t.price)&&Number(f.price))fill.price=f.price;
+  if(f.startDate&&(!t.startDate||f.startDate<t.startDate))fill.startDate=f.startDate;
+  if(Object.keys(fill).length)put('students',to,{...byId('students',to),...fill});
+  del('students',from);
+  return true;
+}
 const names=l=>(l.studentIds||[]).map(sname).join('、')||'尚未指定學生';
 const activeStudents=()=>all('students').filter(s=>(s.status||'active')==='active');
 /* ---- 統計期間：月／季／年 ---- */
@@ -722,6 +751,7 @@ function vStu(){
   <div class="filters">${[['active','上課中'],['paused','暫停'],['archived','封存']].map(([k,n])=>`<button class="chip ${ui.sfilter===k?'on':''}" data-act="sfilter" data-k="${k}">${n} ${counts[k]}</button>`).join('')}
   ${tags.map(t=>`<button class="chip ${ui.tagf===t?'on':''}" data-act="tagf" data-k="${esc(t)}"># ${esc(t)}</button>`).join('')}</div>
   <div class="btns" style="margin-top:10px"><button class="btn pri" data-act="new-student">＋ 新增學生</button></div>
+  ${dupNames().length?`<p class="hint dup" style="margin-top:10px">⚠️ 有同名的學生：${dupNames().map(n=>esc(n)).join('、')}。可能是重複輸入，點進去用「編輯資料 › 合併到其他學生」併成一筆。</p>`:''}
   <div class="list" style="margin-top:12px">${list.length?list.map(s=>{const la=lastAttended(s.id);return stuRow(s,remainRight(s),`${esc(s.level||'未填程度')}${(s.tags||[]).length?' · '+s.tags.map(t=>'#'+esc(t)).join(' '):''}${la?` · 上次上課 ${dlabel(la)}`:''}`)}).join(''):empty(q||ui.tagf?'找不到符合的學生':ui.sfilter==='active'?'還沒有學生':'這裡沒有學生',ui.sfilter==='active'&&!q?'新增學生':'','new-student')}</div>`;
 }
 function radarSVG(cur,base){
@@ -1010,7 +1040,7 @@ function studentSheet(id,preset={}){
   const s=id?byId('students',id):{status:'active',color:COLORS[all('students').length%COLORS.length],startDate:today(),...preset};
   const tags=[...new Set(all('students').flatMap(x=>x.tags||[]))];
   openSheet(id?'編輯學生':'新增學生',`
-  <div class="f"><label for="s_name">姓名 *</label><input id="s_name" name="name" required value="${esc(s.name)}"></div>
+  <div class="f"><label for="s_name">姓名 *</label><input id="s_name" name="name" required value="${esc(s.name)}"><p class="hint dup" id="s_dup" data-self="${esc(id||'')}"></p></div>
   <div class="grid2"><div class="f"><label for="s_phone">電話</label><input id="s_phone" name="phone" inputmode="tel" value="${esc(s.phone)}"></div>
   <div class="f"><label for="s_line">LINE ID</label><input id="s_line" name="lineId" value="${esc(s.lineId)}"></div></div>
   <div class="grid2"><div class="f"><label for="s_level">程度</label><input id="s_level" name="level" list="levels" placeholder="例：2.5 / 初學" value="${esc(s.level)}"><datalist id="levels"><option>初學</option><option>2.0</option><option>2.5</option><option>3.0</option><option>3.5</option><option>4.0</option><option>4.5+</option></datalist></div>
@@ -1023,7 +1053,8 @@ function studentSheet(id,preset={}){
   <div class="grid2"><div class="f"><label for="s_start">開始上課日</label><input id="s_start" type="date" name="startDate" value="${esc(s.startDate)}"></div>
   <div class="f"><label for="s_st">狀態</label><select id="s_st" name="status"><option value="active" ${(s.status||'active')==='active'?'selected':''}>上課中</option><option value="paused" ${s.status==='paused'?'selected':''}>暫停</option><option value="archived" ${s.status==='archived'?'selected':''}>封存（不再上課）</option></select></div></div>
   <div class="f"><label for="s_notes">備註（慣用手、傷病、習慣等）</label><textarea id="s_notes" name="notes">${esc(s.notes)}</textarea></div>
-  <div class="actions"><button class="btn pri grow">儲存</button>${delBtn('students',id)}</div>`,
+  <div class="actions"><button class="btn pri grow">儲存</button>${delBtn('students',id)}</div>
+  ${id&&all('students').length>1?`<div class="actions" style="margin-top:8px"><button type="button" class="btn" data-act="merge-student" data-id="${id}">合併到其他學生</button></div>`:''}`,
   fd=>{const o={...s,name:fv(fd,'name'),phone:fv(fd,'phone'),lineId:fv(fd,'lineId'),level:fv(fd,'level'),source:fv(fd,'source'),goal:fv(fd,'goal'),
       tags:fv(fd,'tags').split(/[,，、]/).map(x=>x.trim().replace(/^#/,'')).filter(Boolean),color:fv(fd,'color')||COLORS[0],price:Number(fv(fd,'price'))||0,
       startDate:fv(fd,'startDate'),status:fv(fd,'status'),notes:fv(fd,'notes'),createdAt:s.createdAt||Date.now()};
@@ -1032,6 +1063,29 @@ function studentSheet(id,preset={}){
     const nid=id||uid();put('students',nid,o);
     if(preset.leadId&&byId('leads',preset.leadId))put('leads',preset.leadId,{...byId('leads',preset.leadId),status:'won',studentId:nid});
     closeSheet();toast(id?'已更新':'已新增學生');if(!id){ui.tab='stu';ui.sid=nid;ui.sub=null;render()}});
+  dupCheck();
+}
+// 姓名重複時提醒（不擋，只提示）
+function dupCheck(){
+  const i=document.getElementById('s_name'),box=document.getElementById('s_dup');if(!i||!box)return;
+  const hit=sameName(i.value,box.dataset.self||'')[0];
+  box.innerHTML=hit?`⚠️ 已經有一位「${esc(hit.name)}」（已上課 ${doneCount(hit.id)} 堂、排了 ${lessonsOf(hit.id).length} 堂課）。如果是同一人請不要重複新增；已經重複的話，可以在舊的那筆用「合併到其他學生」。`:'';
+}
+// 把這位學生併到另一位
+function mergeSheet(id){
+  const s=byId('students',id);if(!s)return;
+  const others=all('students').filter(x=>x.id!==id).sort(byName);
+  if(!others.length)return toast('沒有其他學生可以合併');
+  const same=sameName(s.name,id);
+  openSheet('合併學生',`
+  <p class="hint" style="margin:0">把「${esc(s.name)}」的課程、筆記與收支紀錄全部移到另一位學生名下，然後刪掉「${esc(s.name)}」這一筆。</p>
+  <div class="f"><label for="mg_to">要併到哪一位</label><select id="mg_to" name="to">${others.map(x=>`<option value="${x.id}" ${same[0]&&same[0].id===x.id?'selected':''}>${esc(x.name)}（已上課 ${doneCount(x.id)} 堂）</option>`).join('')}</select></div>
+  <p class="hint">「${esc(s.name)}」目前有 ${lessonsOf(id).length} 堂課、${logsOf(id).length} 筆筆記，都會跟著搬過去。對方沒填的欄位（電話、LINE、程度等）會用這一筆補上。<b>合併後無法復原</b>，不放心的話先到「設定 › 下載備份檔」存一份。</p>
+  <div class="actions"><button class="btn danger grow">確認合併</button></div>`,
+  fd=>{const to=fv(fd,'to');
+    if(!mergeStudents(id,to))return toast('合併失敗，請再試一次');
+    closeSheet();ui.tab='stu';ui.sid=to;ui.sub=null;toast('已合併');render();
+  });
 }
 
 function lessonSheet(id,preset={}){
@@ -1296,6 +1350,7 @@ document.addEventListener('click',async e=>{
     case 'settings':ui.tab='more';ui.sub='settings';render();scrollTo(0,0);break;
     case 'new-student':studentSheet();break;
     case 'edit-student':studentSheet(ds.id);break;
+    case 'merge-student':mergeSheet(ds.id);break;
     case 'open-student':closeSheet();ui.tab='stu';ui.sub=null;ui.sid=ds.id;render();scrollTo(0,0);break;
     case 'back':ui.sid=null;render();break;
     case 'sfilter':ui.sfilter=ds.k;render();break;
@@ -1344,6 +1399,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.out){const o=document.getElementById(t.dataset.out);if(o)o.textContent=t.value}
   if(t.dataset.input==='q'){ui.q=t.value;if(!e.isComposing)render()}
   if(t.id==='msgText'){msgDirty=true;syncLineLink()}
+  if(t.id==='s_name')dupCheck();
   if(['l_heads','l_price'].includes(t.id))feeInfo();
 });
 document.addEventListener('compositionend',e=>{if(e.target.dataset?.input==='q'){ui.q=e.target.value;render()}});

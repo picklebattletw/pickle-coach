@@ -119,6 +119,7 @@ function vStu(){
   <div class="filters">${[['active','上課中'],['paused','暫停'],['archived','封存']].map(([k,n])=>`<button class="chip ${ui.sfilter===k?'on':''}" data-act="sfilter" data-k="${k}">${n} ${counts[k]}</button>`).join('')}
   ${tags.map(t=>`<button class="chip ${ui.tagf===t?'on':''}" data-act="tagf" data-k="${esc(t)}"># ${esc(t)}</button>`).join('')}</div>
   <div class="btns" style="margin-top:10px"><button class="btn pri" data-act="new-student">＋ 新增學生</button></div>
+  ${dupNames().length?`<p class="hint dup" style="margin-top:10px">⚠️ 有同名的學生：${dupNames().map(n=>esc(n)).join('、')}。可能是重複輸入，點進去用「編輯資料 › 合併到其他學生」併成一筆。</p>`:''}
   <div class="list" style="margin-top:12px">${list.length?list.map(s=>{const la=lastAttended(s.id);return stuRow(s,remainRight(s),`${esc(s.level||'未填程度')}${(s.tags||[]).length?' · '+s.tags.map(t=>'#'+esc(t)).join(' '):''}${la?` · 上次上課 ${dlabel(la)}`:''}`)}).join(''):empty(q||ui.tagf?'找不到符合的學生':ui.sfilter==='active'?'還沒有學生':'這裡沒有學生',ui.sfilter==='active'&&!q?'新增學生':'','new-student')}</div>`;
 }
 function radarSVG(cur,base){
