@@ -48,9 +48,8 @@ function lessonSheet(id,preset={}){
   const studs=all('students').filter(s=>(s.status||'active')==='active'||(l.studentIds||[]).includes(s.id)).sort(byName);
   openSheet(id?'課程內容':'排課',`
   ${id&&l.status!=='cancelled'?`<div class="finish">
-  <button type="button" class="btn pri grow" data-act="finish-lesson" data-paid="1">✓ 完成課程（已收費）</button>
-  <button type="button" class="btn grow" data-act="finish-lesson" data-paid="0">✓ 完成課程（尚未收費）</button>
-  <p class="hint" style="width:100%;margin:0">按一下就把還沒點名的人記成出席、課程標為已完成，並決定要不要同時記收入。個別有請假或要改金額時，再往下調整。</p></div>`:''}
+  <button type="button" class="btn pri grow" data-act="finish-lesson">✓ 完成課程</button>
+  <p class="hint" style="width:100%;margin:0">按一下就把還沒點名的人記成出席、課程標為已完成，學費自動算進收支。個別有請假或要改金額時，再往下調整。</p></div>`:''}
   <div class="grid3"><div class="f"><label for="l_date">日期</label><input id="l_date" type="date" name="date" required value="${esc(l.date)}"></div>
   <div class="f"><label for="l_time">開始</label><input id="l_time" type="time" name="time" required value="${esc(l.time)}"></div>
   <div class="f"><label for="l_dur">時長</label><select id="l_dur" name="duration">${[30,45,60,90,120,150,180].map(m=>`<option value="${m}" ${Number(l.duration)===m?'selected':''}>${m} 分</option>`).join('')}</select></div></div>
@@ -64,14 +63,14 @@ function lessonSheet(id,preset={}){
   <p class="hint" id="l_feeinfo"></p>
   <label class="check"><input type="checkbox" name="deduct" ${l.deduct!==false?'checked':''}> 出席或未到時計入收費</label>
   ${!id?`<div class="f"><label for="l_rep">每週重複</label><select id="l_rep" name="repeat">${[1,2,4,6,8,10,12].map(n=>`<option value="${n}">${n===1?'不重複':`共 ${n} 週`}</option>`).join('')}</select></div>`:''}
-  ${id&&(l.studentIds||[]).length?`<div class="f"><span class="lb">點名</span>${l.studentIds.map(sid=>{const chg=['present','noshow'].includes(att[sid]);
-    return `<div class="att"><b>${esc(sname(sid))}</b><div class="seg">${[['present','出席'],['leave','請假'],['noshow','未到']].map(([v,n])=>`<label><input type="radio" name="att_${sid}" value="${v}" ${att[sid]===v?'checked':''}><span>${n}</span></label>`).join('')}</div>
-    <label class="paid"><input type="checkbox" name="paid_${sid}" ${lessonPayOf(id,sid)?'checked':''} ${chg&&l.deduct!==false?'':'disabled'}> 已收 <span class="amt2">${money(studentFee(l,byId('students',sid)))}</span></label></div>`}).join('')}<p class="hint">請假不計費；未到仍會計費。勾「已收」儲存後會自動在收支記上一筆，待收款就歸零了。</p>${l.studentIds.length>1?'<div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-act="all-present">全部出席</button><button type="button" class="btn sm" data-act="all-paid">全部已收</button></div>':''}
+  ${id&&(l.studentIds||[]).length?`<div class="f"><span class="lb">點名</span>${l.studentIds.map(sid=>
+    `<div class="att"><b>${esc(sname(sid))}</b><div class="seg">${[['present','出席'],['noshow','未到']].map(([v,n])=>`<label><input type="radio" name="att_${sid}" value="${v}" ${att[sid]===v?'checked':''}><span>${n}</span></label>`).join('')}</div>
+    <span class="paid"><span class="amt2">${money(studentFee(l,byId('students',sid)))}</span></span></div>`).join('')}<p class="hint">出席和未到都會計費。這堂不收錢的話，把上面的「計入收費」取消勾選。</p>${l.studentIds.length>1?'<div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-act="all-present">全部出席</button></div>':''}
   <div class="btns" style="margin-top:8px">${l.studentIds.map(sid=>`<button type="button" class="btn sm" data-act="new-log" data-sid="${sid}" data-lid="${id}">✎ ${esc(sname(sid))}的筆記</button>`).join('')}</div>
   <p class="hint">按筆記會先把這堂的點名存起來，再開筆記。</p></div>`:''}
-  ${id&&!(l.studentIds||[]).length?`<div class="f"><span class="lb">這堂的收費</span>
-  <label class="paid solo"><input type="checkbox" name="paidAll" ${lessonPayOf(id,'')?'checked':''} ${l.deduct!==false&&l.status!=='cancelled'?'':'disabled'}> 已收 <span class="amt2">${money(lessonFee(l))}</span></label>
-  <p class="hint">這堂沒有指定學生（例如體驗課）。勾「已收」儲存後，會用上面的「本堂總價」在收支記一筆收入。</p></div>`:''}
+  ${id&&!(l.studentIds||[]).length?`<div class="f"><span class="lb">這堂的學費</span>
+  <span class="paid solo"><span class="amt2">${money(lessonFee(l))}</span></span>
+  <p class="hint">這堂沒有指定學生（例如體驗課）。狀態改成「已完成」後，這筆學費就會算進收支。</p></div>`:''}
   ${id?`<div class="f"><label for="l_st">狀態</label><select id="l_st" name="status"><option value="scheduled" ${l.status==='scheduled'?'selected':''}>已排定</option><option value="done" ${l.status==='done'?'selected':''}>已完成</option><option value="cancelled" ${l.status==='cancelled'?'selected':''}>已取消</option></select></div>`:''}
   <div class="f"><label for="l_note">備註</label><textarea id="l_note" name="note">${esc(l.note)}</textarea></div>
   <div class="actions"><button class="btn pri grow">儲存</button>${delBtn('lessons',id)}</div>
@@ -84,20 +83,8 @@ function lessonSheet(id,preset={}){
     if(id){const a={};sids.forEach(s=>{const v=fv(fd,'att_'+s);if(v)a[s]=v});o.attendance=a;o.status=fv(fd,'status')||'scheduled';
       if(o.status==='scheduled'&&Object.keys(a).length&&o.date<=today())o.status='done';
       put('lessons',id,o);
-      let got=0;
-      sids.forEach(sid=>{
-        const ex=lessonPayOf(id,sid),want=fd.get('paid_'+sid)==='on'&&counted(o,sid),fee=studentFee(o,byId('students',sid));
-        if(want&&!ex){put('payments',uid(),{type:'single',studentId:sid,lessonId:id,amount:fee,date:o.date,method:'現金',note:o.title||'課程費',createdAt:Date.now()});got+=fee}
-        else if(want&&ex){if(Number(ex.amount)!==fee||ex.date!==o.date)put('payments',ex.id,{...ex,amount:fee,date:o.date});got+=fee}
-        else if(!want&&ex)del('payments',ex.id);
-      });
-      if(!sids.length){
-        const ex=lessonPayOf(id,''),want=fd.get('paidAll')==='on'&&o.deduct!==false&&o.status!=='cancelled',fee=lessonFee(o);
-        if(want&&!ex){put('payments',uid(),{type:'single',studentId:'',lessonId:id,amount:fee,date:o.date,method:'現金',note:o.title||'體驗課',createdAt:Date.now()});got+=fee}
-        else if(want&&ex){if(Number(ex.amount)!==fee||ex.date!==o.date)put('payments',ex.id,{...ex,amount:fee,date:o.date});got+=fee}
-        else if(!want&&ex)del('payments',ex.id);
-      }
-      closeSheet();toast((got?`已儲存，收費 ${money(got)}`:'已儲存')+(clash?`。注意：和 ${clash.time} 的課時間重疊`:''));
+      const got=lessonTuition(o);
+      closeSheet();toast((got?`已儲存，學費 ${money(got)}`:'已儲存')+(clash?`。注意：和 ${clash.time} 的課時間重疊`:''));
     }else{const n=Number(fv(fd,'repeat')||1);o.attendance={};o.status='scheduled';o.createdAt=Date.now();
       for(let i=0;i<n;i++)put('lessons',uid(),{...o,date:addDays(o.date,i*7)});
       ui.day=o.date;ui.week=weekStart(o.date);closeSheet();toast((n>1?`已排 ${n} 堂課`:'已排課')+(clash?`。注意：和 ${clash.time} 的課時間重疊`:''));
@@ -118,17 +105,14 @@ function feeInfo(){
     box.textContent=`${PRICEKIND[kind]} ${headLabel(kind,bh)}：整堂 ${money(tot)}，平均每人 ${money(perHead(l))}。`
       +(own>0?'這堂是自訂總價，不受價目表影響。':bh!==n?`（${PRICEKIND[kind]}價目表最少 ${PRICEHEADS[kind][0]} 人起算）`:'')
       +(own>0?'':'價格可到「更多 › 設定 › 課程價目表」調整，或在上面直接填這堂的總價。');}
-  const solo=f.querySelector('[name="paidAll"]');
-  if(solo){const amt=solo.parentElement.querySelector('.amt2');if(amt)amt.textContent=money(lessonFee(l));
-    solo.disabled=!charge;if(!charge)solo.checked=false}
-  // 點名列的「已收 NT$X」要跟著現在表單上的設定走，不是用存檔前的舊資料
+  const solo=f.querySelector('.paid.solo .amt2');
+  if(solo)solo.textContent=charge?money(lessonFee(l)):'不計費';
+  // 點名列的學費要跟著現在表單上的設定走，不是用存檔前的舊資料
   f.querySelectorAll('.att').forEach(row=>{
-    const cb=row.querySelector('[name^="paid_"]');if(!cb)return;
-    const sid=cb.name.slice(5),amt=row.querySelector('.amt2');
-    if(amt)amt.textContent=money(studentFee(l,byId('students',sid)));
+    const r=row.querySelector('input[type=radio]');if(!r)return;
+    const sid=r.name.slice(4),amt=row.querySelector('.amt2');if(!amt)return;
     const att=row.querySelector('input[type=radio]:checked')?.value;
-    const can=charge&&['present','noshow'].includes(att);
-    cb.disabled=!can;if(!can)cb.checked=false;
+    amt.textContent=!charge?'不計費':att==='leave'?'請假不計費':money(studentFee(l,byId('students',sid)));
   });
 }
 
@@ -178,16 +162,15 @@ function lessonOptsHtml(sid,sel){return '<option value="">（不指定）</optio
 
 function paymentSheet(id,preset={}){
   const s=preset.sid?byId('students',preset.sid):null;
-  const p=id?byId('payments',id):{type:preset.type||'single',studentId:preset.sid||'',date:today(),method:'轉帳',amount:s?Math.max(0,owed(s)):''};
-  const due=preset.sid&&!id?owed(s):null;
-  openSheet(id?'編輯收支':(preset.sid?'收款':'記一筆'),`
-  <div class="f"><label for="p_t">類別</label><select id="p_t" name="type">${Object.entries(PAYTYPES).map(([k,[n,d]])=>`<option value="${k}" ${p.type===k?'selected':''}>${d==='in'?'收入':'支出'}・${n}</option>`).join('')}</select></div>
+  const p=id?byId('payments',id):{type:preset.type||'income',studentId:preset.sid||'',date:today(),method:'轉帳',amount:''};
+  openSheet(id?'編輯收支':'記一筆',`
+  <div class="f"><label for="p_t">類別</label><select id="p_t" name="type">${Object.entries(PAYTYPES).concat(isOldPay(p.type)?[[p.type,payType(p.type)]]:[]).map(([k,[n,d]])=>`<option value="${k}" ${p.type===k?'selected':''}>${d==='in'?'收入':'支出'}・${n}</option>`).join('')}</select></div>
   <div class="f"><label for="p_s">學生</label><select id="p_s" name="studentId">${studentOptions(p.studentId,true)}</select></div>
   <div class="grid2"><div class="f"><label for="p_a">金額（元）</label><input id="p_a" type="number" min="0" step="1" inputmode="numeric" name="amount" required value="${esc(p.amount)}"></div>
   <div class="f"><label for="p_d">日期</label><input id="p_d" type="date" name="date" value="${esc(p.date)}"></div></div>
   <div class="f"><label for="p_m">付款方式</label><select id="p_m" name="method">${METHODS.map(m=>`<option ${p.method===m?'selected':''}>${m}</option>`).join('')}</select></div>
   <div class="f"><label for="p_note">備註</label><input id="p_note" name="note" value="${esc(p.note)}" placeholder="例：9 月課程費、場地租借 2 小時"></div>
-  ${due!==null&&due>0?`<p class="hint">${esc(s?.name||'')}目前待收 ${money(due)}，金額已先帶入，可以自行修改。</p>`:''}
+  <p class="hint">課程學費會自動從課表算，不用在這裡登記；這裡記的是場地費、器材等其他收支。</p>
   <div class="actions"><button class="btn pri grow">儲存</button>${delBtn('payments',id)}</div>`,
   fd=>{const type=fv(fd,'type');const o={...p,type,studentId:fv(fd,'studentId'),amount:Number(fv(fd,'amount')||0),date:fv(fd,'date')||today(),method:fv(fd,'method'),note:fv(fd,'note'),createdAt:p.createdAt||Date.now()};
     put('payments',id||uid(),o);closeSheet();toast('已記帳')});
@@ -224,7 +207,8 @@ function ics(l){
 function csv(){
   const rows=[['日期','類別','收支','學生','金額','方式','備註']];
   const R=periodRange(ui.month,ui.period);
-  all('payments').filter(p=>(p.date||'')>=R.from&&(p.date||'')<=R.to).sort((a,b)=>a.date.localeCompare(b.date)).forEach(p=>{const[n,d]=payType(p.type);rows.push([p.date,n,d==='in'?'收入':'支出',p.studentId?sname(p.studentId):'',p.amount,p.method||'',p.note||''])});
+  lessonsRange(R.from,R.to).slice().reverse().forEach(l=>rows.push([l.date,'課程學費','收入',names(l),lessonTuition(l),'',l.title||'']));
+  all('payments').filter(p=>(p.date||'')>=R.from&&(p.date||'')<=R.to&&!isOldPay(p.type)).sort((a,b)=>a.date.localeCompare(b.date)).forEach(p=>{const[n,d]=payType(p.type);rows.push([p.date,n,d==='in'?'收入':'支出',p.studentId?sname(p.studentId):'',p.amount,p.method||'',p.note||''])});
   return '﻿'+rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
 }
 function importBackup(file){
@@ -245,11 +229,8 @@ function seedDemo(){
   S('s3',{name:'範例・林志豪',level:'3.0',source:'體驗課',goal:'參加下個月業餘賽',tags:['準備比賽'],color:COLORS[2],startDate:addDays(t,-60),notes:'網球轉匹克球，抽球習慣過重'});
   S('s4',{name:'範例・張雅婷',level:'2.0',source:'LINE 社群',goal:'增加運動量',color:COLORS[4],startDate:addDays(t,-20)});
   const P=(id,o)=>D.payments[id]={id,...mk(o)};
-  P('p1',{type:'single',studentId:'s1',amount:4000,date:addDays(t,-21),method:'轉帳',note:'4 堂課費'});
-  P('p2',{type:'single',studentId:'s2',amount:2000,date:addDays(t,-14),method:'LINE Pay',note:'2 堂課費'});
-  P('p3',{type:'single',studentId:'s3',amount:5000,date:addDays(t,-12),method:'現金',note:'5 堂課費'});
   P('p4',{type:'venue',amount:1600,date:addDays(t,-8),method:'轉帳',note:'場地租借 4 小時'});
-  P('p5',{type:'single',studentId:'s4',amount:900,date:addDays(t,-13),method:'現金',note:'課程費'});
+  P('p6',{type:'gear',amount:2400,date:addDays(t,-5),method:'轉帳',note:'練習球兩打'});
   const L=(id,d,time,o)=>D.lessons[id]={id,date:d,time,duration:60,title:'一對一私人課',location:'大安運動中心 B2',deduct:true,attendance:{},status:'scheduled',note:'',...mk(o)};
   for(let i=1;i<=8;i++){const d=addDays(t,-i*7);if(i<=6)L('w3'+i,addDays(d,1),'10:00',{studentIds:['s3'],attendance:{s3:'present'},status:'done'});}
   for(let i=1;i<=5;i++)L('w1'+i,addDays(t,-i*7+2),'19:00',{studentIds:['s1'],attendance:{s1:i===3?'leave':'present'},status:'done'});

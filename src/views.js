@@ -26,8 +26,7 @@ function banners(){
 }
 function empty(msg,btn,act,extra=''){return `<div class="empty"><p>${msg}</p>${btn?`<button class="btn pri" data-act="${act}" ${extra}>${btn}</button>`:''}</div>`}
 function stLabel(l){
-  return {off:'<span class="tag mute">已取消</span>',paid:'<span class="tag good">已收費</span>',
-    unpaid:'<span class="tag bad">未收費</span>',done:'<span class="tag good">已完成</span>'}[lessonState(l)]||'';
+  return {off:'<span class="tag mute">已取消</span>',done:'<span class="tag good">已完成</span>'}[lessonState(l)]||'';
 }
 function lessonCard(l){
   const n=headsOf(l),tk=feeKindOf(l);
@@ -42,17 +41,13 @@ function stuRow(s,right,sub,attrs){
   return `<button class="row" ${attrs||`data-act="open-student" data-id="${s.id}"`}><div class="av" style="background:${sColor(s)}22;color:${sColor(s)}">${initial(s.name)}</div><div class="main"><b>${esc(s.name)}</b><small>${sub}</small></div>${right||''}</button>`;
 }
 function remainRight(s){
-  const o=owed(s),n=doneCount(s.id);
-  if(o>0)return `<div class="right neg"><b>${money(o)}</b><small>待收款</small></div>`;
-  if(o<0)return `<div class="right"><b>${money(-o)}</b><small>已預繳</small></div>`;
-  return `<div class="right"><b>${n}</b><small>已上課</small></div>`;
+  return `<div class="right"><b>${doneCount(s.id)}</b><small>已上課</small></div>`;
 }
 
 /* ---------- 今日 ---------- */
 function alertsList(){
   const t=today(),st=SET(),out=[];
   activeStudents().forEach(s=>{
-    const o=owed(s);if(o>0)out.push({s,kind:'owe',txt:`尚未收款 ${money(o)}`,tag:'bad',rank:0});
     const la=lastAttended(s.id);
     if(la&&!nextLesson(s.id)){const d=diffDays(la,t);if(d>=st.inactiveDays)out.push({s,kind:'idle',txt:`${d} 天沒上課，也沒有排下一堂`,tag:'mute',rank:2})}
   });
@@ -143,40 +138,38 @@ function radarSVG(cur,base){
 }
 function vStudent(s){
   const used=doneCount(s.id);
-  const paid=all('payments').filter(p=>p.studentId===s.id&&payType(p.type)[1]==='in').reduce((a,p)=>a+Number(p.amount||0),0);
   const logs=logsOf(s.id),latest=logs[0],first=logs.length>1?logs[logs.length-1]:null;
   const loggedLessons=new Set(logs.map(l=>l.lessonId).filter(Boolean));
   const past=lessonsOf(s.id).filter(l=>l.status!=='cancelled'&&l.date<=today()&&!loggedLessons.has(l.id));
   const items=[...logs.map(l=>({k:'log',d:l.date,o:l})),...past.map(l=>({k:'att',d:l.date,o:l}))].sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b.o.time||'').localeCompare(a.o.time||''));
   const marked=lessonsOf(s.id).filter(l=>l.status!=='cancelled'&&(l.attendance||{})[s.id]);
   const rate=marked.length?Math.round(marked.filter(l=>l.attendance[s.id]==='present').length/marked.length*100):null;
-  const pays=paysOf(s.id);
-  const nl=nextLesson(s.id),o=owed(s);
+  const upcoming=lessonsOf(s.id).filter(l=>l.date>=today()&&l.status!=='cancelled').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  const nl=upcoming[0],tuition=tuitionOf(s.id);
   const st={active:'',paused:'<span class="tag warn">暫停中</span>',archived:'<span class="tag mute">已封存</span>'}[s.status||'active'];
-  const firstStat=`<div class="stat"><span>${o<0?'已預繳':'待收款'}</span><b style="color:${o>0?'var(--bad)':'inherit'}">${money(Math.abs(o))}</b><small>${Number(s.price)>0?'個人單價 '+money(s.price):'依人數價目表'}</small></div>`;
+  const firstStat=`<div class="stat"><span>學費合計</span><b>${money(tuition)}</b><small>${Number(s.price)>0?'個人單價 '+money(s.price):'依人數價目表'}</small></div>`;
   return `<button class="back" data-act="back">‹ 學生列表</button>
   <div class="profile"><div class="av" style="background:${sColor(s)}22;color:${sColor(s)}">${initial(s.name)}</div><div style="min-width:0"><h1>${esc(s.name)} ${st}</h1>
   <div class="kv">${s.level?`<span>程度 ${esc(s.level)}</span>`:''}${s.phone?`<span>${esc(s.phone)}</span>`:''}${s.lineId?`<span>LINE ${esc(s.lineId)}</span>`:''}${s.source?`<span>來源 ${esc(s.source)}</span>`:''}${s.startDate?`<span>${esc(s.startDate)} 起</span>`:''}</div>
   ${(s.tags||[]).length?`<div class="chips" style="margin-top:6px">${s.tags.map(t=>`<span class="tag">#${esc(t)}</span>`).join('')}</div>`:''}</div></div>
   ${s.goal?`<p class="sub" style="margin-top:10px"><span class="lab">目標</span>　${esc(s.goal)}</p>`:''}
-  <div class="stats four">${firstStat}<div class="stat"><span>已上課</span><b>${used} 堂</b><small>${rate===null?'&nbsp;':'出席率 '+rate+'%'}</small></div><div class="stat"><span>累計繳費</span><b>${money(paid)}</b><small>${pays.length?`${pays.length} 筆`:'&nbsp;'}</small></div><div class="stat"><span>下一堂</span><b style="font-size:18px">${nl?dlabel(nl.date):'未排'}</b><small>${nl?esc(nl.time):'&nbsp;'}</small></div></div>
+  <div class="stats four">${firstStat}<div class="stat"><span>已上課</span><b>${used} 堂</b><small>${rate===null?'&nbsp;':'出席率 '+rate+'%'}</small></div><div class="stat"><span>已排課</span><b>${upcoming.length} 堂</b><small>${upcoming.length?'接下來':'&nbsp;'}</small></div><div class="stat"><span>下一堂</span><b style="font-size:18px">${nl?dlabel(nl.date):'未排'}</b><small>${nl?esc(nl.time):'&nbsp;'}</small></div></div>
   <div class="btns" style="margin-top:14px"><button class="btn pri" data-act="new-log" data-sid="${s.id}">寫上課筆記</button><button class="btn" data-act="new-lesson" data-sid="${s.id}">排課</button><button class="btn line" data-act="share-report" data-sid="${s.id}">傳學習報告</button><button class="btn" data-act="edit-student" data-id="${s.id}">編輯資料</button></div>
   ${skillList().length?`<h2>技術能力 <button class="btn sm more" data-act="rate" data-sid="${s.id}">更新評分</button></h2>
   ${latest?`<div class="card radarwrap"><div>${radarSVG(latest.skills||{},first?.skills)}<div class="legend"><span><i style="background:var(--court)"></i>最新 ${dlabel(latest.date)}</span>${first?`<span><i style="background:var(--muted)"></i>第一次 ${dlabel(first.date)}</span>`:''}</div></div>
   <div class="bars">${skillList().map(([k,n])=>{const v=Number(latest.skills?.[k]||0),b=first?Number(first.skills?.[k]||0):null,d=b!==null?v-b:0;return `<div class="bar"><span>${esc(n)}${d>0?` <span class="tag good">+${d}</span>`:''}</span><div class="track"><div class="fill" style="width:${v*20}%"></div></div><span class="v">${v}</span></div>`}).join('')}</div></div>`:empty('還沒有上課筆記，寫下第一次評分後就會出現雷達圖','寫上課筆記','new-log',`data-sid="${s.id}"`)}`:''}
+  <h2>接下來的課 <span class="tag mute">${upcoming.length}</span></h2>
+  ${upcoming.length?`<div class="list">${upcoming.map(lessonCard).join('')}</div>`:empty('還沒有排接下來的課','排課','new-lesson',`data-sid="${s.id}"`)}
   <h2>上課歷程與筆記 <span class="tag mute">${items.length}</span></h2>
   ${items.length?`<div class="timeline">${items.map(it=>it.k==='log'?logCard(s,it.o):lessonNoteCard(s,it.o)).join('')}</div>`:empty('每上完一堂課寫一段筆記，這裡就會留下完整的上課歷程','寫上課筆記','new-log',`data-sid="${s.id}"`)}
-  ${s.notes?`<h2>備註</h2><div class="card" style="white-space:pre-wrap">${esc(s.notes)}</div>`:''}
-  <h2>收費紀錄 ${pays.length?`<span class="tag mute">${pays.length}</span>`:''}</h2><div class="list">${pays.length?pays.map(txRow).join(''):empty('還沒有收費紀錄','記一筆收款','new-payment',`data-sid="${s.id}" data-type="single"`)}</div>`;
+  ${s.notes?`<h2>備註</h2><div class="card" style="white-space:pre-wrap">${esc(s.notes)}</div>`:''}`;
 }
-// 這一堂對這位學生收了沒
+// 這一堂對這位學生的學費
 function payTag(l,sid){
   if(!l||l.status==='cancelled')return '';
   if(l.deduct===false)return '<span class="tag mute">不計費</span>';
   if(!counted(l,sid))return '';
-  const p=lessonPayOf(l.id,sid);
-  return p?`<span class="tag good">已收 ${money(p.amount)}</span>`
-          :`<span class="tag bad">未收 ${money(studentFee(l,byId('students',sid)))}</span>`;
+  return `<span class="tag good">${money(studentFee(l,byId('students',sid)))}</span>`;
 }
 // 有筆記的那一堂
 function logCard(s,g){
@@ -200,6 +193,10 @@ function lessonNoteCard(s,l){
   ${l.note?`<p>${esc(l.note)}</p>`:''}
   <p class="hint" style="margin:2px 0 0">這堂還沒寫筆記，點一下補寫</p></div></div>`;
 }
+// 收支明細裡的「課程學費」一列
+function lessonRow(l){
+  return `<button class="tx" data-act="edit-lesson" data-id="${l.id}"><div class="main"><b>課程學費${l.title?` · ${esc(l.title)}`:''}</b><small>${dlabel(l.date)} ${esc(l.time||'')}${(l.studentIds||[]).length?' · '+esc(names(l)):` · ${headsOf(l)} 人`}</small></div><span class="amt in">+${money(lessonTuition(l))}</span></button>`;
+}
 function txRow(p){
   const [lab,dir]=payType(p.type);
   return `<button class="tx" data-act="edit-payment" data-id="${p.id}"><div class="main"><b>${esc(lab)}${p.studentId?` · ${esc(sname(p.studentId))}`:''}</b><small>${dlabel(p.date)}${p.method?' · '+esc(p.method):''}${p.note?' · '+esc(p.note):''}</small></div><span class="amt ${dir}">${dir==='out'?'−':'+'}${money(p.amount)}</span></button>`;
@@ -208,22 +205,25 @@ function txRow(p){
 /* ---------- 收支 ---------- */
 function vMoney(){
   const pr=ui.period,R=periodRange(ui.month,pr),unit={month:'月',quarter:'季',year:'年'}[pr];
-  const list=all('payments').filter(p=>(p.date||'')>=R.from&&(p.date||'')<=R.to).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const pays=all('payments').filter(p=>(p.date||'')>=R.from&&(p.date||'')<=R.to&&!isOldPay(p.type)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const ls=lessonsRange(R.from,R.to);
   const {inc,exp}=sumRange(R.from,R.to);
-  const cats={};list.forEach(p=>{cats[p.type]=(cats[p.type]||0)+Number(p.amount||0)});
+  const tuition=tuitionRange(R.from,R.to);
+  const cats={};if(tuition)cats['_t']=tuition;
+  pays.forEach(p=>{cats[p.type]=(cats[p.type]||0)+Number(p.amount||0)});
+  const catName=k=>k==='_t'?['課程學費','in']:payType(k);
   const max=Math.max(1,...Object.values(cats));
   const done=all('lessons').filter(l=>l.date>=R.from&&l.date<=R.to&&l.status!=='cancelled'&&l.date<=today()).length;
-  const owes=activeStudents().map(s=>({s,o:owed(s)})).filter(x=>x.o>0);
+  const rows=[...ls.map(l=>({d:l.date+(l.time||''),h:lessonRow(l)})),...pays.map(p=>({d:p.date+'~',h:txRow(p)}))].sort((a,b)=>b.d.localeCompare(a.d));
   const sub=pr==='month'?'':`<p class="hint" style="margin:4px 0 0">${dlabel(R.from)} – ${dlabel(R.to)}</p>`;
   return `<p class="eyebrow">收支</p><h1>${esc(R.title)}</h1>${sub}
   <div class="pseg" style="margin-top:10px">${PERIODS.map(([k,n])=>`<button type="button" class="${pr===k?'on':''}" data-act="period" data-k="${k}">${n}</button>`).join('')}</div>
   <div class="weekbar"><button class="btn sm" data-act="month" data-m="${shiftPeriod(ui.month,pr,-1)}">‹ ${pr==='month'?'上個月':'上一'+unit}</button><div class="t"></div><button class="btn sm" data-act="month" data-m="${shiftPeriod(ui.month,pr,1)}">${pr==='month'?'下個月':'下一'+unit} ›</button></div>
   <div class="stats"><div class="stat"><span>收入</span><b style="color:var(--good)">${money(inc)}</b></div><div class="stat"><span>支出</span><b style="color:var(--bad)">${money(exp)}</b></div><div class="stat"><span>淨額</span><b>${money(inc-exp)}</b></div></div>
-  <p class="hint">這段期間已上 ${done} 堂${done?`，平均每堂淨收入 ${money((inc-exp)/done)}`:''}</p>
+  <p class="hint">這段期間已上 ${done} 堂${done?`，平均每堂淨收入 ${money((inc-exp)/done)}`:''}。課程學費自動從課表計算，不用另外登記。</p>
   <div class="btns" style="margin-top:12px"><button class="btn pri" data-act="new-payment">＋ 記一筆</button><button class="btn" data-act="export-csv">匯出這段期間 CSV</button></div>
-  ${owes.length?`<h2>待收款 <span class="tag bad">${owes.length}</span></h2><div class="list">${owes.map(({s,o})=>stuRow(s,`<div class="right neg"><b>${money(o)}</b><small>待收</small></div>`,'點一下登記收款',`data-act="new-payment" data-sid="${s.id}" data-type="single"`)).join('')}</div>`:''}
-  ${Object.keys(cats).length?`<h2>分類</h2><div class="card" style="display:flex;flex-direction:column;gap:8px">${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="cat"><span>${esc(payType(k)[0])}</span><div class="track"><div class="fill" style="width:${v/max*100}%;background:${payType(k)[1]==='out'?'var(--bad)':'var(--good)'}"></div></div><span class="num" style="font-weight:600">${money(v)}</span></div>`).join('')}</div>`:''}
-  <h2>明細 ${list.length?`<span class="tag mute">${list.length}</span>`:''}</h2><div class="list">${list.length?list.map(txRow).join(''):empty('這段期間還沒有收支紀錄','記一筆','new-payment')}</div>`;
+  ${Object.keys(cats).length?`<h2>分類</h2><div class="card" style="display:flex;flex-direction:column;gap:8px">${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="cat"><span>${esc(catName(k)[0])}</span><div class="track"><div class="fill" style="width:${v/max*100}%;background:${catName(k)[1]==='out'?'var(--bad)':'var(--good)'}"></div></div><span class="num" style="font-weight:600">${money(v)}</span></div>`).join('')}</div>`:''}
+  <h2>明細 ${rows.length?`<span class="tag mute">${rows.length}</span>`:''}</h2><div class="list">${rows.length?rows.map(r=>r.h).join(''):empty('這段期間還沒有課程或收支紀錄','記一筆','new-payment')}</div>`;
 }
 
 /* ---------- 更多 ---------- */
@@ -270,7 +270,7 @@ function vStats(){
   const rate=marks.length?Math.round(marks.filter(v=>v==='present').length/marks.length*100):null;
   const year=t.slice(0,4),byMonth={};all('lessons').filter(l=>l.date.startsWith(year)&&l.status!=='cancelled').forEach(l=>{const k=l.date.slice(0,7);byMonth[k]=(byMonth[k]||0)+1});
   const busiest=Object.entries(byMonth).sort((a,b)=>b[1]-a[1])[0];
-  const lessonInc=all('payments').filter(p=>p.date?.startsWith(year)&&p.type==='single').reduce((a,p)=>a+Number(p.amount||0),0);
+  const lessonInc=tuitionRange(`${year}-01-01`,`${year}-12-31`);
   // 上課人次：有學生的課算點名計費的人數；沒指定學生的課（例如體驗課）算收費人數
   let heads=0;
   all('lessons').filter(l=>l.date.startsWith(year)&&l.status!=='cancelled').forEach(l=>{
@@ -279,9 +279,9 @@ function vStats(){
     else if(!(l.studentIds||[]).length&&l.deduct!==false&&l.status==='done')heads+=headsOf(l);
   });
   const perSession=heads?lessonInc/heads:0;
-  const dueAll=activeStudents().reduce((a,s)=>a+Math.max(0,owed(s)),0);
+  const tuitionYear=tuitionRange(`${year}-01-01`,`${year}-12-31`);
   const qmax=Math.max(1,...[0,1,2,3].map(q=>{const r=periodRange(`${year}-${pad(q*3+1)}`,'quarter');return sumRange(r.from,r.to).inc}));
-  const rank={};all('payments').filter(p=>p.studentId&&p.date?.startsWith(year)&&payType(p.type)[1]==='in').forEach(p=>rank[p.studentId]=(rank[p.studentId]||0)+Number(p.amount||0));
+  const rank={};all('lessons').filter(l=>l.date.startsWith(year)).forEach(l=>(l.studentIds||[]).forEach(sid=>{if(counted(l,sid))rank[sid]=(rank[sid]||0)+studentFee(l,byId('students',sid))}));
   const top5=Object.entries(rank).filter(([id])=>byId('students',id)).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const rmax=Math.max(1,...top5.map(x=>x[1]));
   const src={};all('leads').forEach(l=>{const k=l.source||'未填';src[k]=src[k]||{n:0,w:0,c:0};src[k].n++;if(l.status==='won')src[k].w++;if(['won','lost'].includes(l.status))src[k].c++});
@@ -289,13 +289,13 @@ function vStats(){
   const stuSrc={};all('students').forEach(s=>{const k=s.source||'未填';stuSrc[k]=(stuSrc[k]||0)+1});
   const smax=Math.max(1,...Object.values(stuSrc));
   return `${subBack}<p class="eyebrow">分析</p><h1>${year} 年經營概況</h1>
-  <div class="stats four"><div class="stat"><span>出席率</span><b>${rate===null?'—':rate+'%'}</b><small>近 90 天</small></div><div class="stat"><span>每人次均價</span><b>${perSession?money(perSession):'—'}</b><small>今年收入 ÷ 人次</small></div><div class="stat"><span>待收款合計</span><b style="color:${dueAll>0?'var(--bad)':'inherit'}">${money(dueAll)}</b><small>上課中的學生</small></div><div class="stat"><span>最忙月份</span><b>${busiest?Number(busiest[0].slice(5))+' 月':'—'}</b><small>${busiest?busiest[1]+' 堂':'&nbsp;'}</small></div></div>
+  <div class="stats four"><div class="stat"><span>出席率</span><b>${rate===null?'—':rate+'%'}</b><small>近 90 天</small></div><div class="stat"><span>每人次均價</span><b>${perSession?money(perSession):'—'}</b><small>今年收入 ÷ 人次</small></div><div class="stat"><span>今年學費</span><b>${money(tuitionYear)}</b><small>課程自動加總</small></div><div class="stat"><span>最忙月份</span><b>${busiest?Number(busiest[0].slice(5))+' 月':'—'}</b><small>${busiest?busiest[1]+' 堂':'&nbsp;'}</small></div></div>
   <h2>近六個月收支</h2><div class="card">${svg}<div class="legend"><span><i style="background:var(--good)"></i>收入</span><span><i style="background:var(--bad)"></i>支出</span></div></div>
   <p class="hint">今年課程收入合計 ${money(lessonInc)}</p>
   <h2>各季收支</h2><div class="card" style="display:flex;flex-direction:column;gap:10px">${[0,1,2,3].map(q=>{const r=periodRange(`${year}-${pad(q*3+1)}`,'quarter'),v=sumRange(r.from,r.to);
     return `<div class="cat"><span>第 ${q+1} 季<br><small style="color:var(--muted)">${q*3+1}–${q*3+3} 月</small></span><div class="track"><div class="fill" style="width:${Math.min(100,v.inc/Math.max(1,qmax)*100)}%;background:var(--good)"></div></div><span class="num" style="font-weight:600;white-space:nowrap">${money(v.inc-v.exp)}</span></div>`}).join('')}</div>
   <p class="hint">長條是收入，右邊數字是淨額（收入 − 支出）。</p>
-  <h2>學生繳費排行 <span class="tag mute">${year} 年</span></h2>${top5.length?`<div class="card" style="display:flex;flex-direction:column;gap:8px">${top5.map(([id,v],i)=>`<div class="cat"><span>${i+1}. ${esc(sname(id))}</span><div class="track"><div class="fill" style="width:${v/rmax*100}%;background:var(--court)"></div></div><span class="num" style="font-weight:600">${money(v)}</span></div>`).join('')}</div>`:'<div class="empty">還沒有繳費紀錄</div>'}
+  <h2>學生學費排行 <span class="tag mute">${year} 年</span></h2>${top5.length?`<div class="card" style="display:flex;flex-direction:column;gap:8px">${top5.map(([id,v],i)=>`<div class="cat"><span>${i+1}. ${esc(sname(id))}</span><div class="track"><div class="fill" style="width:${v/rmax*100}%;background:var(--court)"></div></div><span class="num" style="font-weight:600">${money(v)}</span></div>`).join('')}</div>`:'<div class="empty">還沒有上課紀錄</div>'}
   <h2>學生來源</h2>${all('students').length?`<div class="card" style="display:flex;flex-direction:column;gap:8px">${Object.entries(stuSrc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="cat"><span>${esc(k)}</span><div class="track"><div class="fill" style="width:${v/smax*100}%;background:var(--ball)"></div></div><span class="num" style="font-weight:600">${v} 位</span></div>`).join('')}</div>`:'<div class="empty">還沒有學生</div>'}
   <h2>各來源成交率</h2>${Object.values(src).some(x=>x.n)?`<div class="list">${Object.entries(src).filter(([,x])=>x.n).sort((a,b)=>b[1].n-a[1].n).map(([k,x])=>`<div class="row" style="cursor:default"><div class="main"><b>${esc(k)}</b><small>${x.n} 位潛在客群，成交 ${x.w} 位</small></div><div class="right"><b>${x.c?Math.round(x.w/x.c*100)+'%':'—'}</b><small>成交率</small></div></div>`).join('')}</div>`:'<div class="empty">到「潛在客群」記錄詢問和體驗課的人，這裡就會算出各來源的成交率</div>'}`;
 }
@@ -362,9 +362,11 @@ function buildMsg(){
     const prev=logsOf(g.studentId).find(x=>x.id!==g.id&&((x.date||'')<(g.date||'')||(x.date===g.date&&(x.createdAt||0)<(g.createdAt||0))));
     const up=prev?skillList().filter(([k])=>Number(g.skills?.[k]||0)>Number(prev.skills?.[k]||0)).map(([k,n])=>`${n} ${prev.skills?.[k]||0}→${g.skills[k]}`):[];
     return `【今日學習回饋】\n${s?.name||''} 您好，今天辛苦了！\n📅 ${dlabel(g.date)}\n\n🏓 本堂重點：${g.focus||'—'}\n${up.length?`📈 進步項目：${up.join('、')}\n`:''}${g.note?`📝 教練觀察：${g.note}\n`:''}${g.homework?`🏠 回家練習：${g.homework}\n`:''}\n下次見！${sign}`.trim()}
-  if(t==='owe'){const s=byId('students',ref);if(!s)return '';const o=owed(s),nl=nextLesson(s.id),f=logsOf(s.id)[0]?.focus;
+  if(t==='owe'){const s=byId('students',ref);if(!s)return '';
+    const R=periodRange(ui.month,ui.period),n=lessonsOfRange(s.id,R.from,R.to).length,sum=tuitionOfRange(s.id,R.from,R.to);
+    const nl=nextLesson(s.id),f=logsOf(s.id)[0]?.focus;
     const when=nl?`${dlabel(nl.date)} ${nl.time}–${endTime(nl.time,nl.duration)}`:'';
-    return `${s.name} 您好！\n跟您核對一下課程費用：${when?`目前預約 ${when} 的課程，`:''}尚有 ${money(Math.max(0,o))} 未結。\n${f?`這陣子在「${f}」進步很明顯，繼續保持！`:''}`.trim()}
+    return `${s.name} 您好！\n跟您核對一下課程費用：${esc(R.title)}共上了 ${n} 堂，學費合計 ${money(sum)}。\n${when?`下一堂是 ${when}。\n`:''}${f?`這陣子在「${f}」進步很明顯，繼續保持！`:''}`.trim()}
   if(t==='report'){const s=byId('students',ref);if(!s)return '';const ls=logsOf(s.id),g=ls[0],f=ls.length>1?ls[ls.length-1]:null;
     let txt=`【學習報告】${s.name}\n${s.goal?`目標：${s.goal}\n`:''}累計上課：${doneCount(s.id)} 堂｜學習紀錄：${ls.length} 筆\n`;
     if(g){txt+=`\n技術評估（${dlabel(g.date)}）\n`+skillList().map(([k,n])=>{const v=Number(g.skills?.[k]||0),b=f?Number(f.skills?.[k]||0):null;return `${n}　${stars(v)}${b!==null&&v>b?`  ↑${v-b}`:''}`}).join('\n');if(g.homework)txt+=`\n\n下一階段練習：${g.homework}`}
@@ -375,15 +377,18 @@ function buildMsg(){
   return '';
 }
 function vMsg(){
-  const types=[['remind','課前提醒'],['week','本週課表'],['feedback','課後回饋'],['owe','收款提醒'],['report','學習報告'],['trial','體驗課邀約'],['custom','自訂公告']];
+  const types=[['remind','課前提醒'],['week','本週課表'],['feedback','課後回饋'],['owe','學費通知'],['report','學習報告'],['trial','體驗課邀約'],['custom','自訂公告']];
   let pick='';
   const sel=(label,opts)=>opts.length?`<div class="f"><label for="nref">${label}</label><select id="nref" data-input="nref">${opts.map(([v,n])=>`<option value="${v}" ${v===ui.nref?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`:'';
   if(ui.ntype==='remind'){const ls=all('lessons').filter(l=>l.date>=addDays(today(),-1)&&l.status!=='cancelled').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).slice(0,40);
     if(!byId('lessons',ui.nref))ui.nref=ls[0]?.id||'';pick=sel('選擇課程',ls.map(l=>[l.id,`${dlabel(l.date)} ${l.time} ${l.title||''}｜${names(l)}`]))||'<div class="empty">沒有即將到來的課程</div>'}
   if(ui.ntype==='feedback'){const gs=all('logs').sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,40);
     if(!byId('logs',ui.nref))ui.nref=gs[0]?.id||'';pick=sel('選擇學習紀錄',gs.map(g=>[g.id,`${dlabel(g.date)}｜${sname(g.studentId)}｜${g.focus||''}`]))||'<div class="empty">還沒有學習紀錄</div>'}
-  if(ui.ntype==='owe'||ui.ntype==='report'){const ss=activeStudents().sort((a,b)=>owed(b)-owed(a));
-    if(!byId('students',ui.nref))ui.nref=ss[0]?.id||'';pick=sel('選擇學生',ss.map(s=>[s.id,`${s.name}${owed(s)>0?`（待收 ${money(owed(s))}）`:''}`]))||'<div class="empty">還沒有學生</div>'}
+  if(ui.ntype==='owe'||ui.ntype==='report'){const R=periodRange(ui.month,ui.period);
+    const ss=activeStudents().sort((a,b)=>tuitionOfRange(b.id,R.from,R.to)-tuitionOfRange(a.id,R.from,R.to));
+    if(!byId('students',ui.nref))ui.nref=ss[0]?.id||'';
+    pick=(ui.ntype==='owe'?`<p class="hint" style="margin:0 0 8px">統計的期間跟著「收支」頁目前選的 ${esc(R.title)} 走。</p>`:'')
+      +(sel('選擇學生',ss.map(s=>[s.id,`${s.name}${ui.ntype==='owe'?`（${esc(R.title)} ${money(tuitionOfRange(s.id,R.from,R.to))}）`:''}`]))||'<div class="empty">還沒有學生</div>')}
   if(ui.ntype==='trial'){const ls=all('leads').filter(l=>['inquiry','trial'].includes(l.status||'inquiry'));
     if(!byId('leads',ui.nref))ui.nref=ls[0]?.id||'';pick=sel('選擇潛在客群',ls.map(l=>[l.id,`${l.name}${l.trialDate?'｜'+dlabel(l.trialDate):''}`]))||'<div class="empty">沒有跟進中的潛在客群</div>'}
   if(ui.ntype==='week')pick=`<div class="weekbar"><button class="btn sm" data-act="week" data-n="-7">‹ 上週</button><div class="t num">${dlabel(ui.week)} – ${dlabel(addDays(ui.week,6))}</div><button class="btn sm" data-act="week" data-n="7">下週 ›</button></div>`;

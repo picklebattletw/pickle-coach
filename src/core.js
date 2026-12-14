@@ -10,7 +10,7 @@ const CONFIG = {
   PRIVACY_URL: 'privacy.html',
   // 新增可登入的教練：Google 的「測試人員」名單（Google 沒有開放用程式管理，只能在這一頁操作）
   USERS_URL: 'https://console.cloud.google.com/auth/audience',
-  VERSION: '1.10.3'
+  VERSION: '2.0.0'
 };
 const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -20,9 +20,12 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 // 技術評分項目的預設值；教練可以在設定裡自己增減（存在 settings.skills）
 const DEFAULT_SKILLS=[['serve','發球'],['return','接發球'],['dink','小球 Dink'],['drop','第三拍吊球'],['drive','抽球'],['volley','截擊'],['footwork','步法'],['strategy','戰術判斷']];
 const skillList=()=>SET().skills;
-const PAYTYPES={single:['課程收費','in'],income:['其他收入','in'],venue:['場地費','out'],gear:['器材','out'],expense:['其他支出','out']};
-const payType=t=>PAYTYPES[t]||['其他','in'];
-const ATTLABEL={present:'出席',leave:'請假',noshow:'未到'};
+const PAYTYPES={income:['其他收入','in'],venue:['場地費','out'],gear:['器材','out'],expense:['其他支出','out']};
+// 舊版手動記的「課程收費」。學費現在自動從課程算，這些不再計入，以免重複
+const OLDPAY={single:['課程收費（舊紀錄）','in']};
+const payType=t=>PAYTYPES[t]||OLDPAY[t]||['其他','in'];
+const isOldPay=t=>!!OLDPAY[t];
+const ATTLABEL={present:'出席',noshow:'未到',leave:'請假（舊）'};
 /* 價目表：每人每堂費用 = 課程性質（一般課／體驗課）× 上課人數（1對1～1對4） */
 const PRICEKIND={normal:'一般課',trial:'體驗課'};
 // 一般課依 1對1～1對4，體驗課依 4～8 人；填的都是「整堂總價」
@@ -132,26 +135,25 @@ const perHead=l=>Math.round(lessonFee(l)/Math.max(1,headsOf(l)));          // �
 const counted=(l,sid)=>l.status!=='cancelled'&&l.deduct!==false&&['present','noshow'].includes((l.attendance||{})[sid]);
 const lessonsOf=sid=>all('lessons').filter(l=>(l.studentIds||[]).includes(sid));
 const doneCount=sid=>lessonsOf(sid).filter(l=>(l.attendance||{})[sid]==='present').length; // 已上課堂數
-// 某堂課、某位學生的「當場收費」紀錄（勾了已收費就會自動建立這一筆）
-const lessonPayOf=(lid,sid)=>all('payments').find(p=>p.lessonId===lid&&(p.studentId||'')===(sid||'')&&p.type==='single')||null;
-// 這堂課的狀態：off 已取消／paid 已收費／unpaid 完成但沒收錢／done 完成（沒有要收的錢）／todo 還沒上
-function lessonPaid(l){const ch=(l.studentIds||[]).filter(sid=>counted(l,sid));
-  return ch.length?ch.every(sid=>lessonPayOf(l.id,sid)):!!lessonPayOf(l.id,'')}
-function lessonState(l){
-  if(!l)return '';
-  if(l.status==='cancelled')return 'off';
-  if(lessonPaid(l))return 'paid';
-  if(l.status==='done'){const ch=(l.studentIds||[]).filter(sid=>counted(l,sid));
-    return (ch.length||((l.studentIds||[]).length===0&&l.deduct!==false))?'unpaid':'done'}
-  return 'todo';
+// 這堂課的狀態：off 已取消／done 已完成／todo 還沒上
+const lessonState=l=>!l?'':l.status==='cancelled'?'off':l.status==='done'?'done':'todo';
+// 這堂課實際產生的學費（已點名計費的學生；沒指定學生的課＝整堂總價）
+function lessonTuition(l){
+  if(!l||l.status==='cancelled'||l.deduct===false)return 0;
+  const ids=(l.studentIds||[]).filter(sid=>counted(l,sid));
+  if(ids.length)return ids.reduce((a,sid)=>a+studentFee(l,byId('students',sid)),0);
+  if(!(l.studentIds||[]).length&&l.status==='done')return lessonFee(l);
+  return 0;
 }
-const paysOf=sid=>all('payments').filter(p=>p.studentId===sid).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-function owed(s){ // 待收款＝已點名計費的課 − 已收的課程費
-  if(!s)return 0;
-  const due=lessonsOf(s.id).filter(l=>counted(l,s.id)).reduce((a,l)=>a+studentFee(l,s),0);
-  const paid=all('payments').filter(p=>p.studentId===s.id&&p.type==='single').reduce((a,p)=>a+Number(p.amount||0),0);
-  return Math.round(due-paid);
-}
+// 這位學生累計的學費
+const tuitionOf=sid=>{const s=byId('students',sid);return lessonsOf(sid).filter(l=>counted(l,sid)).reduce((a,l)=>a+studentFee(l,s),0)};
+// 某位學生在某段期間的課與學費
+const lessonsOfRange=(sid,from,to)=>lessonsOf(sid).filter(l=>l.date>=from&&l.date<=to&&counted(l,sid));
+const tuitionOfRange=(sid,from,to)=>{const s=byId('students',sid);return lessonsOfRange(sid,from,to).reduce((a,l)=>a+studentFee(l,s),0)};
+// 某段期間的課程學費合計
+const tuitionRange=(from,to)=>all('lessons').filter(l=>l.date>=from&&l.date<=to).reduce((a,l)=>a+lessonTuition(l),0);
+// 某段期間有學費的課
+const lessonsRange=(from,to)=>all('lessons').filter(l=>l.date>=from&&l.date<=to&&lessonTuition(l)>0).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
 function lastAttended(sid){const l=lessonsOf(sid).filter(l=>(l.attendance||{})[sid]==='present').sort((a,b)=>b.date.localeCompare(a.date))[0];return l?.date||''}
 function nextLesson(sid){return lessonsOf(sid).filter(l=>l.date>=today()&&l.status==='scheduled').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]}
 const lessonsOn=d=>all('lessons').filter(l=>l.date===d).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
@@ -176,8 +178,8 @@ function shiftPeriod(anchor,period,d){
   const step=period==='year'?12:period==='quarter'?3:1;
   const x=new Date(y,m-1+d*step,1);return x.getFullYear()+'-'+pad(x.getMonth()+1);
 }
-function sumRange(from,to){let inc=0,exp=0;
-  all('payments').filter(p=>(p.date||'')>=from&&(p.date||'')<=to).forEach(p=>{payType(p.type)[1]==='out'?exp+=Number(p.amount||0):inc+=Number(p.amount||0)});
+function sumRange(from,to){let inc=tuitionRange(from,to),exp=0;
+  all('payments').filter(p=>(p.date||'')>=from&&(p.date||'')<=to&&!isOldPay(p.type)).forEach(p=>{payType(p.type)[1]==='out'?exp+=Number(p.amount||0):inc+=Number(p.amount||0)});
   return{inc,exp}}
 function monthSum(m){const r=periodRange(m,'month');return sumRange(r.from,r.to)}
 function sColor(s){return s?.color||COLORS[0]}
