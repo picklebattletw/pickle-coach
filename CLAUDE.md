@@ -39,8 +39,7 @@
 ## 功能重點
 - **只有單堂計費，沒有課程包／續約／扣堂，也不追蹤「收了沒」。** 學費直接從課表算出來。
 - 課程價目表：`settings.prices={normal:{1,2,3,4},trial:{4,5,6,7,8}}`，存的是**一堂課的總價**（不是每人）。一般課依 1對1～1對4，體驗課依 4～8 人（`PRICEHEADS`），人數超出級距會夾到最近的級距；格子留 0 會沿用相鄰人數的價格。課程有 `feeKind`（normal/trial）、`payHeads`（收費人數，0＝依學生人數）與 `feeTotal`（本堂總價，0＝依價目表）。
-- 學費計算：`counted(l,sid)`＝課程沒取消、`deduct!==false`、且點名是 present 或 noshow（點名只剩出席／未到，沒有請假）。`studentFee(l,s)` 優先序：課程 `feeTotal` > 學生 `price`（個人單價）> 價目表總價 ÷ 人數。`lessonTuition(l)` 是一堂課的學費（沒指定學生的課以 `lessonFee` 整堂計，需 status='done'）；`tuitionOf(sid)`、`tuitionRange(from,to)`、`lessonsRange(from,to)` 供各頁使用。
-- 一鍵完成：課程畫面最上方的「完成課程」（`finish-lesson`）會把還沒點名的人記成出席、狀態設為已完成，學費隨即算進收支。
+- 學費計算：`happened(l)`＝日期已過、`deduct!==false`、不是舊資料的已取消；`counted(l,sid)`＝這堂已上過且該學生在名單內。**不需要標記完成**，日期一過就計費（沒排成的課直接刪掉）。`studentFee(l,s)` 優先序：課程 `feeTotal` > 學生 `price`（個人單價）> 價目表總價 ÷ 人數。`lessonTuition(l)` 是一堂課的學費（沒指定學生的課以 `lessonFee` 整堂計，需 status='done'）；`tuitionOf(sid)`、`tuitionRange(from,to)`、`lessonsRange(from,to)` 供各頁使用。
 - 收支：收入＝該期間的課程學費（自動）＋手動記的其他收入；支出全部手動記。`PAYTYPES` 已沒有「課程收費」，舊資料的 `type='single'` 放在 `OLDPAY`，顯示得到但**不計入加總**（避免和自動算的學費重複）。
 - 常用上課地點：`settings.places`（字串陣列，在設定頁管理），`defaultLocation` 自動同步成 `places[0]`。
 - 提醒：太久沒上課（`inactiveDays`）。

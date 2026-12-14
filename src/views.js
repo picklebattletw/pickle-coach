@@ -271,12 +271,10 @@ function vStats(){
   const year=t.slice(0,4),byMonth={};all('lessons').filter(l=>l.date.startsWith(year)&&l.status!=='cancelled').forEach(l=>{const k=l.date.slice(0,7);byMonth[k]=(byMonth[k]||0)+1});
   const busiest=Object.entries(byMonth).sort((a,b)=>b[1]-a[1])[0];
   const lessonInc=tuitionRange(`${year}-01-01`,`${year}-12-31`);
-  // 上課人次：有學生的課算點名計費的人數；沒指定學生的課（例如體驗課）算收費人數
+  // 上課人次：有學生的課算學生數；沒指定學生的課（例如體驗課）算收費人數
   let heads=0;
-  all('lessons').filter(l=>l.date.startsWith(year)&&l.status!=='cancelled').forEach(l=>{
-    const ids=(l.studentIds||[]).filter(sid=>counted(l,sid));
-    if(ids.length)heads+=ids.length;
-    else if(!(l.studentIds||[]).length&&l.deduct!==false&&l.status==='done')heads+=headsOf(l);
+  all('lessons').filter(l=>l.date.startsWith(year)&&happened(l)).forEach(l=>{
+    heads+=(l.studentIds||[]).length||headsOf(l);
   });
   const perSession=heads?lessonInc/heads:0;
   const tuitionYear=tuitionRange(`${year}-01-01`,`${year}-12-31`);

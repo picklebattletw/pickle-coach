@@ -132,18 +132,18 @@ function studentFee(l,s){
   return Math.round(totalPriceFor(feeKindOf(l),billHeads(l))/Math.max(1,headsOf(l)));
 }
 const perHead=l=>Math.round(lessonFee(l)/Math.max(1,headsOf(l)));          // 平均每人
-const counted=(l,sid)=>l.status!=='cancelled'&&l.deduct!==false&&['present','noshow'].includes((l.attendance||{})[sid]);
+// 這堂課已經上過了嗎（過去的課就算；status 只為了相容舊資料裡的「已取消」）
+const happened=l=>!!l&&l.status!=='cancelled'&&l.deduct!==false&&l.date<=today();
+const counted=(l,sid)=>happened(l)&&(l.studentIds||[]).includes(sid);
 const lessonsOf=sid=>all('lessons').filter(l=>(l.studentIds||[]).includes(sid));
-const doneCount=sid=>lessonsOf(sid).filter(l=>(l.attendance||{})[sid]==='present').length; // 已上課堂數
-// 這堂課的狀態：off 已取消／done 已完成／todo 還沒上
-const lessonState=l=>!l?'':l.status==='cancelled'?'off':l.status==='done'?'done':'todo';
+const doneCount=sid=>lessonsOf(sid).filter(l=>counted(l,sid)).length; // 已上課堂數
+// 這堂課的狀態：off 已取消（舊資料）／done 已上過／todo 還沒到
+const lessonState=l=>!l?'':l.status==='cancelled'?'off':l.date<=today()?'done':'todo';
 // 這堂課實際產生的學費（已點名計費的學生；沒指定學生的課＝整堂總價）
 function lessonTuition(l){
-  if(!l||l.status==='cancelled'||l.deduct===false)return 0;
-  const ids=(l.studentIds||[]).filter(sid=>counted(l,sid));
-  if(ids.length)return ids.reduce((a,sid)=>a+studentFee(l,byId('students',sid)),0);
-  if(!(l.studentIds||[]).length&&l.status==='done')return lessonFee(l);
-  return 0;
+  if(!happened(l))return 0;
+  const ids=l.studentIds||[];
+  return ids.length?ids.reduce((a,sid)=>a+studentFee(l,byId('students',sid)),0):lessonFee(l);
 }
 // 這位學生累計的學費
 const tuitionOf=sid=>{const s=byId('students',sid);return lessonsOf(sid).filter(l=>counted(l,sid)).reduce((a,l)=>a+studentFee(l,s),0)};
@@ -154,8 +154,8 @@ const tuitionOfRange=(sid,from,to)=>{const s=byId('students',sid);return lessons
 const tuitionRange=(from,to)=>all('lessons').filter(l=>l.date>=from&&l.date<=to).reduce((a,l)=>a+lessonTuition(l),0);
 // 某段期間有學費的課
 const lessonsRange=(from,to)=>all('lessons').filter(l=>l.date>=from&&l.date<=to&&lessonTuition(l)>0).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
-function lastAttended(sid){const l=lessonsOf(sid).filter(l=>(l.attendance||{})[sid]==='present').sort((a,b)=>b.date.localeCompare(a.date))[0];return l?.date||''}
-function nextLesson(sid){return lessonsOf(sid).filter(l=>l.date>=today()&&l.status==='scheduled').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]}
+function lastAttended(sid){const l=lessonsOf(sid).filter(l=>counted(l,sid)).sort((a,b)=>b.date.localeCompare(a.date))[0];return l?.date||''}
+function nextLesson(sid){return lessonsOf(sid).filter(l=>l.date>=today()&&l.status!=='cancelled').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]}
 const lessonsOn=d=>all('lessons').filter(l=>l.date===d).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
 const logsOf=sid=>all('logs').filter(l=>l.studentId===sid).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
 const sname=id=>byId('students',id)?.name||'（已刪除）';
