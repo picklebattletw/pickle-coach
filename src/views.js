@@ -169,12 +169,21 @@ function vStudent(s){
   ${s.notes?`<h2>備註</h2><div class="card" style="white-space:pre-wrap">${esc(s.notes)}</div>`:''}
   <h2>收費紀錄 ${pays.length?`<span class="tag mute">${pays.length}</span>`:''}</h2><div class="list">${pays.length?pays.map(txRow).join(''):empty('還沒有收費紀錄','記一筆收款','new-payment',`data-sid="${s.id}" data-type="single"`)}</div>`;
 }
+// 這一堂對這位學生收了沒
+function payTag(l,sid){
+  if(!l||l.status==='cancelled')return '';
+  if(l.deduct===false)return '<span class="tag mute">不計費</span>';
+  if(!counted(l,sid))return '';
+  const p=lessonPayOf(l.id,sid);
+  return p?`<span class="tag good">已收 ${money(p.amount)}</span>`
+          :`<span class="tag bad">未收 ${money(studentFee(l,byId('students',sid)))}</span>`;
+}
 // 有筆記的那一堂
 function logCard(s,g){
   const l=g.lessonId?byId('lessons',g.lessonId):null;
   const att=l?(l.attendance||{})[s.id]:'';
   const head=[l?esc(l.title||'課程'):'',l?esc(l.time||''):'',att&&att!=='present'?ATTLABEL[att]:''].filter(Boolean).join(' · ');
-  return `<div class="tl"><div class="d">${dlabel(g.date)}${head?`　<span class="sub2">${head}</span>`:''}</div>
+  return `<div class="tl"><div class="d">${dlabel(g.date)}${head?`　<span class="sub2">${head}</span>`:''} ${payTag(l,s.id)}</div>
   <div class="c" data-act="edit-log" data-id="${g.id}" role="button" tabindex="0">
   ${g.focus?`<div class="lab">今天教了什麼</div><b>${esc(g.focus)}</b>`:''}
   ${g.note?`<p>${esc(g.note)}</p>`:''}
@@ -185,7 +194,7 @@ function logCard(s,g){
 // 還沒寫筆記的那一堂
 function lessonNoteCard(s,l){
   const att=(l.attendance||{})[s.id];
-  return `<div class="tl att"><div class="d">${dlabel(l.date)}　<span class="sub2">${esc(l.title||'課程')} ${esc(l.time||'')}</span></div>
+  return `<div class="tl att"><div class="d">${dlabel(l.date)}　<span class="sub2">${esc(l.title||'課程')} ${esc(l.time||'')}</span> ${payTag(l,s.id)}</div>
   <div class="c" data-act="new-log" data-sid="${s.id}" data-lid="${l.id}" role="button" tabindex="0">
   <span class="lab">${att?ATTLABEL[att]:'還沒點名'}</span>${l.feeKind==='trial'?' · 體驗課':''}
   ${l.note?`<p>${esc(l.note)}</p>`:''}
