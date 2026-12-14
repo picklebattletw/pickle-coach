@@ -10,7 +10,7 @@ const CONFIG = {
   PRIVACY_URL: 'privacy.html',
   // 新增可登入的教練：Google 的「測試人員」名單（Google 沒有開放用程式管理，只能在這一頁操作）
   USERS_URL: 'https://console.cloud.google.com/auth/audience',
-  VERSION: '2.2.0'
+  VERSION: '2.2.1'
 };
 const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -141,6 +141,8 @@ const lessonState=l=>!l?'':l.status==='cancelled'?'off':l.date<=today()?'done':'
 // 這堂課實際產生的學費（已點名計費的學生；沒指定學生的課＝整堂總價）
 function lessonTuition(l){
   if(!happened(l))return 0;
+  const own=ownTotal(l);
+  if(own>0)return Math.round(own);   // 教練自己填的總價就是這堂的學費，不受分攤四捨五入影響
   const ids=l.studentIds||[];
   return ids.length?ids.reduce((a,sid)=>a+studentFee(l,byId('students',sid)),0):lessonFee(l);
 }
