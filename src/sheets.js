@@ -43,7 +43,6 @@ function studentSheet(id,preset={}){
 function lessonSheet(id,preset={}){
   const st=SET();
   const l=id?byId('lessons',id):{date:preset.d||ui.day||today(),time:'19:00',duration:st.defaultDuration||60,feeKind:'normal',payHeads:0,feeTotal:0,deduct:true,status:'scheduled',studentIds:preset.sid?[preset.sid]:[],title:'',location:st.places[0]||st.defaultLocation||''};
-  const att=l.attendance||{};
   const locs=[...new Set([...st.places,...all('lessons').map(x=>x.location)].filter(Boolean))];
   const studs=all('students').filter(s=>(s.status||'active')==='active'||(l.studentIds||[]).includes(s.id)).sort(byName);
   openSheet(id?'課程內容':'排課',`
@@ -58,13 +57,13 @@ function lessonSheet(id,preset={}){
   <div class="f"><label for="l_heads">收費人數</label><input id="l_heads" type="number" min="0" max="20" step="1" inputmode="numeric" name="payHeads" value="${esc(l.payHeads||'')}" placeholder="依人數"></div>
   <div class="f"><label for="l_price">本堂總價</label><input id="l_price" type="number" min="0" step="10" inputmode="numeric" name="feeTotal" value="${esc(l.feeTotal||'')}" placeholder="依價目表"></div></div>
   <p class="hint" id="l_feeinfo"></p>
-  <label class="check"><input type="checkbox" name="deduct" ${l.deduct!==false?'checked':''}> 出席或未到時計入收費</label>
+  <label class="check"><input type="checkbox" name="deduct" ${l.deduct!==false?'checked':''}> 這堂要收費</label>
+  <p class="hint" style="margin:4px 0 0">課程日期一過，學費就自動算進收支。補課或試上不收錢的話，把上面取消勾選。</p>
   ${!id?`<div class="f"><label for="l_rep">每週重複</label><select id="l_rep" name="repeat">${[1,2,4,6,8,10,12].map(n=>`<option value="${n}">${n===1?'不重複':`共 ${n} 週`}</option>`).join('')}</select></div>`:''}
-  ${id&&(l.studentIds||[]).length?`<div class="f"><span class="lb">點名</span>${l.studentIds.map(sid=>
-    `<div class="att"><b>${esc(sname(sid))}</b><div class="seg">${[['present','出席'],['noshow','未到']].map(([v,n])=>`<label><input type="radio" name="att_${sid}" value="${v}" ${att[sid]===v?'checked':''}><span>${n}</span></label>`).join('')}</div>
-    <span class="paid"><span class="amt2">${money(studentFee(l,byId('students',sid)))}</span></span></div>`).join('')}<p class="hint">課程日期一過，這堂的學費就會自動算進收支。這堂不收錢的話，把上面的「計入收費」取消勾選。</p>${l.studentIds.length>1?'<div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-act="all-present">全部出席</button></div>':''}
-  <div class="btns" style="margin-top:8px">${l.studentIds.map(sid=>`<button type="button" class="btn sm" data-act="new-log" data-sid="${sid}" data-lid="${id}">✎ ${esc(sname(sid))}的筆記</button>`).join('')}</div>
-  <p class="hint">按筆記會先把這堂的點名存起來，再開筆記。</p></div>`:''}
+  ${id&&(l.studentIds||[]).length?`<div class="f"><span class="lb">每人學費</span>${l.studentIds.map(sid=>
+    `<div class="att"><b>${esc(sname(sid))}</b><span class="paid"><span class="amt2">${money(studentFee(l,byId('students',sid)))}</span></span></div>`).join('')}
+  <div class="btns" style="margin-top:10px">${l.studentIds.map(sid=>`<button type="button" class="btn sm" data-act="new-log" data-sid="${sid}" data-lid="${id}">✎ ${esc(sname(sid))}的筆記</button>`).join('')}</div>
+  <p class="hint">按筆記會先把這堂存起來，再開筆記。</p></div>`:''}
   ${id&&!(l.studentIds||[]).length?`<div class="f"><span class="lb">這堂的學費</span>
   <span class="paid solo"><span class="amt2">${money(lessonFee(l))}</span></span>
   <p class="hint">這堂沒有指定學生（例如體驗課）。狀態改成「已完成」後，這筆學費就會算進收支。</p></div>`:''}
@@ -76,8 +75,7 @@ function lessonSheet(id,preset={}){
     const o={...l,date:fv(fd,'date'),time:fv(fd,'time'),duration:Number(fv(fd,'duration')||60),title:fv(fd,'title'),location:fv(fd,'location'),studentIds:sids,feeKind:fv(fd,'feeKind')==='trial'?'trial':'normal',payHeads:Math.max(0,Math.round(Number(fv(fd,'payHeads')||0))),feeTotal:Math.max(0,Math.round(Number(fv(fd,'feeTotal')||0))),deduct:fd.get('deduct')==='on',note:fv(fd,'note')};
     if(!o.date||!o.time)return toast('請填寫日期和時間');
     const clash=all('lessons').find(x=>x.id!==id&&x.date===o.date&&x.status!=='cancelled'&&toMin(x.time)<toMin(o.time)+o.duration&&toMin(o.time)<toMin(x.time)+Number(x.duration||60));
-    if(id){const a={};sids.forEach(s=>{const v=fv(fd,'att_'+s);if(v)a[s]=v});o.attendance=a;
-      put('lessons',id,o);
+    if(id){put('lessons',id,o);
       const got=lessonTuition(o);
       closeSheet();toast((got?`已儲存，學費 ${money(got)}`:'已儲存')+(clash?`。注意：和 ${clash.time} 的課時間重疊`:''));
     }else{const n=Number(fv(fd,'repeat')||1);o.attendance={};o.status='scheduled';o.createdAt=Date.now();
@@ -103,11 +101,10 @@ function feeInfo(){
   const solo=f.querySelector('.paid.solo .amt2');
   if(solo)solo.textContent=charge?money(lessonFee(l)):'不計費';
   // 點名列的學費要跟著現在表單上的設定走，不是用存檔前的舊資料
-  f.querySelectorAll('.att').forEach(row=>{
-    const r=row.querySelector('input[type=radio]');if(!r)return;
-    const sid=r.name.slice(4),amt=row.querySelector('.amt2');if(!amt)return;
-    const att=row.querySelector('input[type=radio]:checked')?.value;
-    amt.textContent=!charge?'不計費':att==='leave'?'請假不計費':money(studentFee(l,byId('students',sid)));
+  const sidList=[...f.querySelectorAll('input[name="sids"]:checked')].map(x=>x.value);
+  f.querySelectorAll('.att').forEach((row,i)=>{
+    const amt=row.querySelector('.amt2');if(!amt)return;
+    amt.textContent=!charge?'不計費':money(studentFee(l,byId('students',sidList[i])));
   });
 }
 

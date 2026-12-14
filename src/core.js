@@ -25,7 +25,6 @@ const PAYTYPES={income:['其他收入','in'],venue:['場地費','out'],gear:['�
 const OLDPAY={single:['課程收費（舊紀錄）','in']};
 const payType=t=>PAYTYPES[t]||OLDPAY[t]||['其他','in'];
 const isOldPay=t=>!!OLDPAY[t];
-const ATTLABEL={present:'出席',noshow:'未到',leave:'請假（舊）'};
 /* 價目表：每人每堂費用 = 課程性質（一般課／體驗課）× 上課人數（1對1～1對4） */
 const PRICEKIND={normal:'一般課',trial:'體驗課'};
 // 一般課依 1對1～1對4，體驗課依 4～8 人；填的都是「整堂總價」

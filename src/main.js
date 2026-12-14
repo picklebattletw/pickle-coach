@@ -13,9 +13,9 @@ function showGate(){
     <h1>${esc(CONFIG.APP_NAME)}</h1>
     <p class="sub">給匹克球教練的學生、課表、收費與學習紀錄管理工具。</p>
     <ul>
-      <li><div><b>排課、點名、自動計費</b><small>依上課人數算錢，誰還沒付款一眼看到</small></div></li>
+      <li><div><b>排課即計費</b><small>依上課人數自動算學費，課排了就進帳</small></div></li>
       <li><div><b>學生上課歷程與筆記</b><small>每堂教了什麼、狀況如何，技術評分與雷達圖</small></div></li>
-      <li><div><b>收支記帳與分析</b><small>月收入、出席率、學生來源與成交率</small></div></li>
+      <li><div><b>收支記帳與分析</b><small>月／季／年收支、學費排行、學生來源</small></div></li>
       <li><div><b>一鍵產生 LINE 訊息</b><small>課前提醒、本週課表、課後回饋、收款提醒</small></div></li>
     </ul>
     <button class="gbtn" data-act="signin">${G_ICON}使用 Google 帳號登入</button>
@@ -37,7 +37,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act],[data-tab]');if(!b)return;
   if(b.matches('#tabs [data-tab]')){ui.tab=b.dataset.tab;ui.sub=null;if(ui.tab!=='stu')ui.sid=null;msgDirty=false;render();scrollTo(0,0);return}
   const act=b.dataset.act,ds=b.dataset;
-  if(!['copy','close','scrim','all-present'].includes(act))msgDirty=false;
+  if(!['copy','close','scrim'].includes(act))msgDirty=false;
   if(act==='scrim'){if(e.target===b)closeSheet();return}
   const toMsg=(type,ref)=>{closeSheet();ui.tab='more';ui.sub='msg';ui.ntype=type;ui.nref=ref||'';ui.sid=null;render();scrollTo(0,0)};
   switch(act){
@@ -60,7 +60,6 @@ document.addEventListener('click',async e=>{
     case 'new-lesson':lessonSheet(null,{d:ds.d,sid:ds.sid});break;
     case 'edit-lesson':lessonSheet(ds.id);break;
     case 'dup-lesson':{const f=document.getElementById('sf');if(f&&sheetSubmit)sheetSubmit(new FormData(f));dupSheet(ds.id);break}
-    case 'all-present':document.querySelectorAll('#sf input[type=radio][value=present]').forEach(r=>r.checked=true);feeInfo();break;
     case 'rate':closeSheet();logSheet(null,{sid:ds.sid,rate:true});break;
     case 'new-log':{const f=document.getElementById('sf');if(f&&ds.lid&&sheetSubmit)sheetSubmit(new FormData(f));closeSheet();logSheet(null,{sid:ds.sid,lid:ds.lid});break}
     case 'edit-log':logSheet(ds.id);break;
