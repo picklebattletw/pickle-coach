@@ -162,8 +162,6 @@ function vStudent(s){
 }
 // 這一堂對這位學生的學費
 function payTag(l,sid){
-  if(!l||l.status==='cancelled')return '';
-  if(l.deduct===false)return '<span class="tag mute">不計費</span>';
   if(!counted(l,sid))return '';
   return `<span class="tag good">${money(studentFee(l,byId('students',sid)))}</span>`;
 }

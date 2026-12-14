@@ -131,8 +131,8 @@ function studentFee(l,s){
   return Math.round(totalPriceFor(feeKindOf(l),billHeads(l))/Math.max(1,headsOf(l)));
 }
 const perHead=l=>Math.round(lessonFee(l)/Math.max(1,headsOf(l)));          // 平均每人
-// 這堂課已經上過了嗎（過去的課就算；status 只為了相容舊資料裡的「已取消」）
-const happened=l=>!!l&&l.status!=='cancelled'&&l.deduct!==false&&l.date<=today();
+// 這堂課已經上過了嗎（排在行事曆上、日期已過就算；status 只為了相容舊資料裡的「已取消」）
+const happened=l=>!!l&&l.status!=='cancelled'&&l.date<=today();
 const counted=(l,sid)=>happened(l)&&(l.studentIds||[]).includes(sid);
 const lessonsOf=sid=>all('lessons').filter(l=>(l.studentIds||[]).includes(sid));
 const doneCount=sid=>lessonsOf(sid).filter(l=>counted(l,sid)).length; // 已上課堂數

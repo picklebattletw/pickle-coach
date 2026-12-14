@@ -57,8 +57,6 @@ function lessonSheet(id,preset={}){
   <div class="f"><label for="l_heads">收費人數</label><input id="l_heads" type="number" min="0" max="20" step="1" inputmode="numeric" name="payHeads" value="${esc(l.payHeads||'')}" placeholder="依人數"></div>
   <div class="f"><label for="l_price">本堂總價</label><input id="l_price" type="number" min="0" step="10" inputmode="numeric" name="feeTotal" value="${esc(l.feeTotal||'')}" placeholder="依價目表"></div></div>
   <p class="hint" id="l_feeinfo"></p>
-  <label class="check"><input type="checkbox" name="deduct" ${l.deduct!==false?'checked':''}> 這堂要收費</label>
-  <p class="hint" style="margin:4px 0 0">課程日期一過，學費就自動算進收支。補課或試上不收錢的話，把上面取消勾選。</p>
   ${!id?`<div class="f"><label for="l_rep">每週重複</label><select id="l_rep" name="repeat">${[1,2,4,6,8,10,12].map(n=>`<option value="${n}">${n===1?'不重複':`共 ${n} 週`}</option>`).join('')}</select></div>`:''}
   ${id&&(l.studentIds||[]).length?`<div class="f"><span class="lb">每人學費</span>${l.studentIds.map(sid=>
     `<div class="att"><b>${esc(sname(sid))}</b><span class="paid"><span class="amt2">${money(studentFee(l,byId('students',sid)))}</span></span></div>`).join('')}
@@ -66,13 +64,13 @@ function lessonSheet(id,preset={}){
   <p class="hint">按筆記會先把這堂存起來，再開筆記。</p></div>`:''}
   ${id&&!(l.studentIds||[]).length?`<div class="f"><span class="lb">這堂的學費</span>
   <span class="paid solo"><span class="amt2">${money(lessonFee(l))}</span></span>
-  <p class="hint">這堂沒有指定學生（例如體驗課）。狀態改成「已完成」後，這筆學費就會算進收支。</p></div>`:''}
+  <p class="hint">這堂沒有指定學生（例如體驗課），日期一過這筆學費就會算進收支。</p></div>`:''}
   <div class="f"><label for="l_note">備註</label><textarea id="l_note" name="note">${esc(l.note)}</textarea></div>
   <div class="actions"><button class="btn pri grow">儲存</button>${delBtn('lessons',id)}</div>
   ${id?`<div class="actions" style="margin-top:8px"><button type="button" class="btn line" data-act="remind-lesson" data-id="${id}">傳上課提醒</button><button type="button" class="btn" data-act="ics" data-id="${id}">加入手機行事曆</button><button type="button" class="btn" data-act="dup-lesson" data-id="${id}">複製到其他日期</button></div>`:''}`,
   fd=>{
     const sids=fd.getAll('sids').map(String);
-    const o={...l,date:fv(fd,'date'),time:fv(fd,'time'),duration:Number(fv(fd,'duration')||60),title:fv(fd,'title'),location:fv(fd,'location'),studentIds:sids,feeKind:fv(fd,'feeKind')==='trial'?'trial':'normal',payHeads:Math.max(0,Math.round(Number(fv(fd,'payHeads')||0))),feeTotal:Math.max(0,Math.round(Number(fv(fd,'feeTotal')||0))),deduct:fd.get('deduct')==='on',note:fv(fd,'note')};
+    const o={...l,date:fv(fd,'date'),time:fv(fd,'time'),duration:Number(fv(fd,'duration')||60),title:fv(fd,'title'),location:fv(fd,'location'),studentIds:sids,feeKind:fv(fd,'feeKind')==='trial'?'trial':'normal',payHeads:Math.max(0,Math.round(Number(fv(fd,'payHeads')||0))),feeTotal:Math.max(0,Math.round(Number(fv(fd,'feeTotal')||0))),note:fv(fd,'note')};
     if(!o.date||!o.time)return toast('請填寫日期和時間');
     const clash=all('lessons').find(x=>x.id!==id&&x.date===o.date&&x.status!=='cancelled'&&toMin(x.time)<toMin(o.time)+o.duration&&toMin(o.time)<toMin(x.time)+Number(x.duration||60));
     if(id){put('lessons',id,o);
@@ -91,20 +89,19 @@ function feeInfo(){
   const manual=Math.round(Number(document.getElementById('l_heads')?.value||0));
   const n=manual>0?manual:Math.max(1,f.querySelectorAll('input[name="sids"]:checked').length);
   const own=Math.max(0,Math.round(Number(document.getElementById('l_price')?.value||0)));
-  const charge=f.querySelector('[name="deduct"]')?.checked!==false;
-  const l={feeKind:kind,payHeads:n,feeTotal:own,deduct:charge,duration:Number(document.getElementById('l_dur')?.value||60)};
+  const l={feeKind:kind,payHeads:n,feeTotal:own,duration:Number(document.getElementById('l_dur')?.value||60)};
   const box=document.getElementById('l_feeinfo');
   if(box){const bh=billHeads(l),tot=lessonFee(l);
     box.textContent=`${PRICEKIND[kind]} ${headLabel(kind,bh)}：整堂 ${money(tot)}，平均每人 ${money(perHead(l))}。`
       +(own>0?'這堂是自訂總價，不受價目表影響。':bh!==n?`（${PRICEKIND[kind]}價目表最少 ${PRICEHEADS[kind][0]} 人起算）`:'')
       +(own>0?'':'價格可到「更多 › 設定 › 課程價目表」調整，或在上面直接填這堂的總價。');}
   const solo=f.querySelector('.paid.solo .amt2');
-  if(solo)solo.textContent=charge?money(lessonFee(l)):'不計費';
+  if(solo)solo.textContent=money(lessonFee(l));
   // 點名列的學費要跟著現在表單上的設定走，不是用存檔前的舊資料
   const sidList=[...f.querySelectorAll('input[name="sids"]:checked')].map(x=>x.value);
   f.querySelectorAll('.att').forEach((row,i)=>{
     const amt=row.querySelector('.amt2');if(!amt)return;
-    amt.textContent=!charge?'不計費':money(studentFee(l,byId('students',sidList[i])));
+    amt.textContent=money(studentFee(l,byId('students',sidList[i])));
   });
 }
 
